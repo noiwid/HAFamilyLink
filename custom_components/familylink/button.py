@@ -201,51 +201,23 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
 	async def async_press(self) -> None:
 		"""Handle the button press - cancel active bonus."""
 		await async_check_entity_action(self)
-		# Get the override_id from coordinator data
-		override_id = None
+		if self.coordinator.client is None:
+			raise HomeAssistantError("Cannot cancel time bonus: client not connected")
 
-		if self.coordinator.data and "children_data" in self.coordinator.data:
-			for child_data in self.coordinator.data["children_data"]:
-				if child_data["child_id"] == self._child_id:
-					devices_time_data = child_data.get("devices_time_data", {})
+		_LOGGER.info(f"Cancelling the time bonuses of the day for device {self._device_name}")
+		success = await self.coordinator.async_reset_bonus(self._device_id, self._child_id)
 
-					if self._device_id in devices_time_data:
-						time_data = devices_time_data[self._device_id]
-						override_id = time_data.get("bonus_override_id")
-						break
-
-		if not override_id:
+		if success is None:
 			_LOGGER.warning(
 				f"Cannot cancel bonus for device {self._device_name}: no active bonus found"
 			)
 			return
-
-		if self.coordinator.client is None:
-			raise HomeAssistantError("Cannot cancel time bonus: client not connected")
-
-		# Bonuses stack on Google's side and the applied limits only report
-		# the most recent one: cancel every bonus of the day, and fall back to
-		# the reported id when the override block could not be read (#142)
-		_LOGGER.info(f"Cancelling the time bonuses of the day for device {self._device_name}")
-		allowance = self.coordinator.ha_bonus_allowance(self._device_id)
-
-		cancelled = await self.coordinator.client.async_cancel_all_time_bonuses(
-			device_id=self._device_id,
-			account_id=self._child_id,
-		)
-		success = cancelled > 0 or await self.coordinator.client.async_cancel_time_bonus(
-			override_id=override_id,
-			account_id=self._child_id,
-		)
-
 		if not success:
 			raise HomeAssistantError(f"Failed to cancel time bonus for device {self._device_name}")
 		else:
 			_LOGGER.info(
 				f"Successfully cancelled time bonus for device {self._device_name}"
 			)
-			# The parent took the bonus back: strict mode no longer protects one on this device
-			self.coordinator.drop_ha_bonus(self._device_id, allowance)
 			# Refresh to update sensors
 			await self.coordinator.async_request_refresh()
 
