@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- **A `reset_bonus` action** (#273, thanks to @theSiegs). It ends every bonus of the day on a device, like the Reset Bonus button, so an automation can take a bonus back (at bedtime, say). Same targeting as `add_time_bonus`; a device without a bonus is a no-op. The button and the action share one method.
+
 ## [2.9.3] - 2026-11-26
 
 ### Added
