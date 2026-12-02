@@ -11,6 +11,7 @@ import aiohttp
 from cryptography.fernet import Fernet
 from yarl import URL
 
+from homeassistant.components.hassio import get_supervisor_client
 from homeassistant.core import HomeAssistant
 
 from ..const import AUTH_SOURCE_MANAGED, AUTH_SOURCE_MANUAL
@@ -143,41 +144,32 @@ class AddonCookieClient:
 
         return await self.hass.async_add_executor_job(_read_key_file)
 
-    async def _resolve_addon_url(self) -> str | None:
+    async def _resolve_addon_url(self, hass: HomeAssistant) -> str | None:
         """Resolve addon URL via Supervisor API.
 
         On HAOS, addon containers are not reachable via localhost.
         Each addon gets a Docker DNS hostname derived from its slug
         (underscores replaced with hyphens).
         """
-        token = os.environ.get("SUPERVISOR_TOKEN")
-        if not token:
-            return None
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    "http://supervisor/addons",
-                    headers={"Authorization": f"Bearer {token}"},
-                    timeout=aiohttp.ClientTimeout(total=10),
-                ) as resp:
-                    if resp.status != 200:
-                        return None
-                    data = await resp.json()
-                    addons = data.get("data", {}).get("addons", [])
-                    for addon in addons:
-                        slug = addon.get("slug", "")
-                        if (
-                            slug.endswith(f"_{_ADDON_SLUG_SUFFIX}")
-                            and addon.get("state") == "started"
-                        ):
-                            hostname = slug.replace("_", "-")
-                            url = f"http://{hostname}:{_ADDON_PORT}"
-                            _LOGGER.debug(
-                                "Resolved addon URL via Supervisor: %s", url
-                            )
-                            return url
+            addons = await get_supervisor_client(hass).addons.list()
         except Exception as err:
-            _LOGGER.debug("Could not resolve addon URL via Supervisor: %s", err)
+            _LOGGER.debug("Could not resolve app URL via Supervisor: %s", err)
+            return None
+
+        for addon in addons:
+            slug = addon.get("slug", "")
+            if (
+                slug.endswith(f"_{_ADDON_SLUG_SUFFIX}")
+                and addon.state == "started"
+            ):
+                hostname = slug.replace("_", "-")
+                url = f"http://{hostname}:{_ADDON_PORT}"
+                _LOGGER.debug(
+                    "Resolved addon URL via Supervisor: %s", url
+                )
+                return url
+
         return None
 
     async def _get_addon_url(self) -> str | None:
