@@ -65,10 +65,19 @@ def coordinator():
         # The coordinator's own sequence, on the mocked client and hooks
         return await FamilyLinkDataUpdateCoordinator.async_add_ha_bonus(fake, device_id, minutes, child_id)
 
+    # One bonus of the day cancelled unless a test says otherwise
+    client.async_cancel_all_time_bonuses.return_value = 1
+
+    async def async_reset_bonus(device_id, child_id):
+        return await FamilyLinkDataUpdateCoordinator.async_reset_bonus(fake, device_id, child_id)
+
     fake = SimpleNamespace(
         client=client,
         async_set_policy=async_set_policy,
         async_add_ha_bonus=async_add_ha_bonus,
+        async_reset_bonus=async_reset_bonus,
+        ha_bonus_allowance=MagicMock(return_value=None),
+        drop_ha_bonus=MagicMock(),
         # One supervised child: services without a child target resolve to it
         data={"children_data": [{"child_id": "child-1", "devices": []}]},
         async_request_refresh=AsyncMock(),

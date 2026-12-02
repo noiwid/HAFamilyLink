@@ -39,6 +39,7 @@ async def _call(hass, service, data):
     ("service", "data", "method"),
     [
         ("add_time_bonus", {"bonus_minutes": 10}, "async_add_time_bonus"),
+        ("reset_bonus", {}, "async_cancel_all_time_bonuses"),
         ("set_daily_limit", {"daily_minutes": 30}, "async_set_daily_limit"),
     ],
 )

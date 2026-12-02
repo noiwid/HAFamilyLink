@@ -1250,6 +1250,31 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			self.restore_ha_bonus(device_id, previous)
 		return success
 
+	async def async_reset_bonus(self, device_id: str, child_id: str) -> bool | None:
+		"""End every bonus of the day on a device (button or reset_bonus action).
+
+		Bonuses stack on Google's side and the applied limits only report the
+		most recent one: every bonus of the day is cancelled, and the reported
+		id is the fallback when the override block could not be read (#142).
+		Returns None when Family Link reports no bonus on the device, False
+		when the reported bonus could not be cancelled.
+		"""
+		override_id = None
+		for child_data in (self.data or {}).get("children_data", []):
+			if child_data.get("child_id") == child_id:
+				override_id = (child_data.get("devices_time_data") or {}).get(device_id, {}).get("bonus_override_id")
+				break
+		allowance = self.ha_bonus_allowance(device_id)
+		cancelled = await self.client.async_cancel_all_time_bonuses(device_id=device_id, account_id=child_id)
+		if not cancelled:
+			if not override_id:
+				return None
+			if not await self.client.async_cancel_time_bonus(override_id=override_id, account_id=child_id):
+				return False
+		# The parent took the bonus back: strict mode no longer protects one on this device
+		self.drop_ha_bonus(device_id, allowance)
+		return True
+
 	def _ha_bonus_devices(self) -> frozenset[str]:
 		"""Devices whose HA-granted bonus is still running (expired entries pruned)."""
 		now = time.time()

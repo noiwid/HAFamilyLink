@@ -1,6 +1,6 @@
 # Service Reference
 
-The integration registers 26 services under the `familylink` domain. They call unofficial, reverse engineered Google endpoints, so any service can stop working without notice if Google changes something.
+The integration registers 28 services under the `familylink` domain. They call unofficial, reverse engineered Google endpoints, so any service can stop working without notice if Google changes something.
 
 For installation see [INSTALL.md](INSTALL.md). For the entity catalog see the [README](README.md).
 
@@ -23,11 +23,11 @@ What happens with **no target** differs per service, which matters in multi-chil
 | Applies to **ALL** supervised children | [`refresh_location`](#familylinkrefresh_location) |
 | Fails unless `all_children: true` is passed (then: every supervised child) | [`block_device_for_school`](#familylinkblock_device_for_school), [`unblock_all_apps`](#familylinkunblock_all_apps), [`block_app`](#familylinkblock_app--familylinkunblock_app), [`unblock_app`](#familylinkblock_app--familylinkunblock_app), [`set_app_daily_limit`](#familylinkset_app_daily_limit) |
 | Applies to the **first** supervised child only | [`enable_bedtime`](#familylinkenable_bedtime--familylinkdisable_bedtime), [`disable_bedtime`](#familylinkenable_bedtime--familylinkdisable_bedtime), [`set_bedtime`](#familylinkset_bedtime), [`set_school_time`](#familylinkset_school_time), [`set_downtime_unlimited_apps`](#familylinkset_downtime_unlimited_apps), [`enable_school_time`](#familylinkenable_school_time--familylinkdisable_school_time), [`disable_school_time`](#familylinkenable_school_time--familylinkdisable_school_time), [`enable_daily_limit`](#familylinkenable_daily_limit--familylinkdisable_daily_limit), [`disable_daily_limit`](#familylinkenable_daily_limit--familylinkdisable_daily_limit) |
-| Fails (a device target is mandatory) | [`add_time_bonus`](#familylinkadd_time_bonus), [`ring_device`](#familylinkring_device) |
+| Fails (a device target is mandatory) | [`add_time_bonus`](#familylinkadd_time_bonus), [`reset_bonus`](#familylinkreset_bonus), [`ring_device`](#familylinkring_device) |
 | Fails without a device or a child | [`set_daily_limit`](#familylinkset_daily_limit) |
 | Fails without a child | [`pause_app`](#familylinkpause_app--familylinkresume_app), [`resume_app`](#familylinkpause_app--familylinkresume_app) |
 
-The device-scoped services (`add_time_bonus`, `ring_device`) raise an error unless a `device_id` is resolved, from the entity's attributes or the manual field. If they get a `device_id` but no `child_id`, the child resolves to the first supervised child. `set_daily_limit` also accepts a `child_id` alone, in which case it applies the limit to every device of that child.
+The device-scoped services (`add_time_bonus`, `reset_bonus`, `ring_device`) raise an error unless a `device_id` is resolved, from the entity's attributes or the manual field. If they get a `device_id` but no `child_id`, the child resolves to the first supervised child. `set_daily_limit` also accepts a `child_id` alone, in which case it applies the limit to every device of that child.
 
 After every successful call the integration refreshes its data immediately, except `ring_device`.
 
@@ -187,6 +187,22 @@ action: familylink.add_time_bonus
 data:
   entity_id: switch.pixel_7
   bonus_minutes: 30
+```
+
+### familylink.reset_bonus
+
+Ends every time bonus of the day on one device, bonuses added in the Family Link app included, as the device's `button.<device>_reset_bonus` does. A device target is mandatory. Does nothing when Family Link reports no bonus on the device. With strict mode on, a bonus given from Home Assistant is no longer protected once it is reset.
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `entity_id` | entity id | no | - | The device switch (`switch.<device>`), which carries `device_id` and `child_id` |
+| `device_id` | string | no | - | Device token, if not using the entity |
+| `child_id` | string | no | - | Child user ID; defaults to the first supervised child |
+
+```yaml
+action: familylink.reset_bonus
+data:
+  entity_id: switch.pixel_7
 ```
 
 ### familylink.set_daily_limit

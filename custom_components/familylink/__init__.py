@@ -46,6 +46,7 @@ from .const import (
 	SERVICE_SET_DOWNTIME_UNLIMITED_APPS,
 	SERVICE_SET_UPDATE_INTERVAL,
 	SERVICE_REFRESH_LOCATION,
+	SERVICE_RESET_BONUS,
 	SERVICE_RING_DEVICE,
 	SERVICE_UNBLOCK_ALL_APPS,
 	SERVICE_UNBLOCK_APP,
@@ -177,6 +178,12 @@ SCHEMA_ADD_TIME_BONUS = vol.Schema({
 	vol.Optional("entity_id"): cv.entity_id,
 	vol.Optional("device_id"): cv.string,
 	vol.Required("bonus_minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
+	vol.Optional("child_id"): cv.string,
+})
+
+SCHEMA_RESET_BONUS = vol.Schema({
+	vol.Optional("entity_id"): cv.entity_id,
+	vol.Optional("device_id"): cv.string,
 	vol.Optional("child_id"): cv.string,
 })
 
@@ -654,6 +661,33 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 		_LOGGER.info(f"Successfully added {bonus_minutes} minutes bonus to device {device_id}")
 		await coordinator.async_request_refresh()
 
+	async def handle_reset_bonus(call: ServiceCall) -> None:
+		"""Handle reset_bonus service call (as the Reset Bonus button)."""
+		_require_client()
+		entity_id = call.data.get("entity_id")
+		device_id = call.data.get("device_id")
+		child_id = call.data.get("child_id")
+
+		if entity_id:
+			extracted_device_id, extracted_child_id = extract_ids_from_entity(hass, entity_id, require_device_id=True)
+			device_id = device_id or extracted_device_id
+			child_id = child_id or extracted_child_id
+
+		if not device_id:
+			raise ValueError("device_id is required. Either select an entity or provide device_id manually.")
+		if not child_id:
+			child_id = resolve_service_child(hass, coordinator.data, call, device_id)
+
+		_LOGGER.info(f"Service called: reset_bonus for device {device_id}")
+		success = await coordinator.async_reset_bonus(device_id, child_id)
+		if success is None:
+			_LOGGER.debug(f"No time bonus to reset on device {device_id}")
+			return
+		if not success:
+			raise HomeAssistantError(f"Family Link did not reset the time bonus of device {device_id} (see the log for details)")
+		_LOGGER.info(f"Successfully reset the time bonus of device {device_id}")
+		await coordinator.async_request_refresh()
+
 	def _policy_toggle_handler(policy: str, label: str, enable: bool):
 		"""Handler of enable_/disable_ bedtime, school_time and daily_limit."""
 		action = f"{'enable' if enable else 'disable'} {label}"
@@ -1092,6 +1126,14 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 	async_register_guarded_service(
 		hass,
 		DOMAIN,
+		SERVICE_RESET_BONUS,
+		handle_reset_bonus,
+		schema=SCHEMA_RESET_BONUS,
+	)
+
+	async_register_guarded_service(
+		hass,
+		DOMAIN,
 		SERVICE_ENABLE_BEDTIME,
 		handle_enable_bedtime,
 		schema=SCHEMA_ENABLE_BEDTIME,
@@ -1219,6 +1261,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 			hass.services.async_remove(DOMAIN, SERVICE_UNBLOCK_APP)
 			hass.services.async_remove(DOMAIN, SERVICE_SET_APP_DAILY_LIMIT)
 			hass.services.async_remove(DOMAIN, SERVICE_ADD_TIME_BONUS)
+			hass.services.async_remove(DOMAIN, SERVICE_RESET_BONUS)
 			hass.services.async_remove(DOMAIN, SERVICE_ENABLE_BEDTIME)
 			hass.services.async_remove(DOMAIN, SERVICE_DISABLE_BEDTIME)
 			hass.services.async_remove(DOMAIN, SERVICE_ENABLE_SCHOOL_TIME)
