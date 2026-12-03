@@ -784,7 +784,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Sites web (www.example.com), domaines génériques (*.example.com, *.example.*) ou adresses web (https://example.com/page). Caractères génériques uniquement en préfixe « *. » ou en suffixe « .* »."
+					"description": "Sites web (example.com), domaines génériques (*.example.com, *.example.*) ou adresses web (example.com/page). Caractères génériques uniquement en préfixe « *. » ou en suffixe « .* »."
 				}
 			}
 		},
@@ -802,7 +802,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Sites web (www.example.com), domaines génériques (*.example.com, *.example.*) ou adresses web (https://example.com/page). Caractères génériques uniquement en préfixe « *. » ou en suffixe « .* »."
+					"description": "Sites web (example.com), domaines génériques (*.example.com, *.example.*) ou adresses web (example.com/page). Caractères génériques uniquement en préfixe « *. » ou en suffixe « .* »."
 				}
 			}
 		},
@@ -820,7 +820,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Sites web (www.example.com), domaines génériques (*.example.com, *.example.*) ou adresses web (https://example.com/page). Caractères génériques uniquement en préfixe « *. » ou en suffixe « .* »."
+					"description": "Sites web (example.com), domaines génériques (*.example.com, *.example.*) ou adresses web (example.com/page). Caractères génériques uniquement en préfixe « *. » ou en suffixe « .* »."
 				}
 			}
 		},

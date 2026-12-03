@@ -784,7 +784,7 @@
 				},
 				"sites": {
 					"name": "Strony",
-					"description": "Strony (www.example.com), wzorce domen (*.example.com, *.example.*) lub adresy stron (https://example.com/page). Gwiazdki tylko jako początkowe „*.” lub końcowe „.*”."
+					"description": "Strony (example.com), wzorce domen (*.example.com, *.example.*) lub adresy stron (example.com/page). Gwiazdki tylko jako początkowe „*.” lub końcowe „.*”."
 				}
 			}
 		},
@@ -802,7 +802,7 @@
 				},
 				"sites": {
 					"name": "Strony",
-					"description": "Strony (www.example.com), wzorce domen (*.example.com, *.example.*) lub adresy stron (https://example.com/page). Gwiazdki tylko jako początkowe „*.” lub końcowe „.*”."
+					"description": "Strony (example.com), wzorce domen (*.example.com, *.example.*) lub adresy stron (example.com/page). Gwiazdki tylko jako początkowe „*.” lub końcowe „.*”."
 				}
 			}
 		},
@@ -820,7 +820,7 @@
 				},
 				"sites": {
 					"name": "Strony",
-					"description": "Strony (www.example.com), wzorce domen (*.example.com, *.example.*) lub adresy stron (https://example.com/page). Gwiazdki tylko jako początkowe „*.” lub końcowe „.*”."
+					"description": "Strony (example.com), wzorce domen (*.example.com, *.example.*) lub adresy stron (example.com/page). Gwiazdki tylko jako początkowe „*.” lub końcowe „.*”."
 				}
 			}
 		},

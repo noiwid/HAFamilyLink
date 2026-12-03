@@ -784,7 +784,7 @@
 				},
 				"sites": {
 					"name": "אתרים",
-					"description": "אתרים (www.example.com), תווים כלליים לדומיין (*.example.com, *.example.*) או כתובות אינטרנט (https://example.com/page). תווים כלליים רק כ-\"*.\" בהתחלה או \".*\" בסוף."
+					"description": "אתרים (example.com), תווים כלליים לדומיין (*.example.com, *.example.*) או כתובות אינטרנט (example.com/page). תווים כלליים רק כ-\"*.\" בהתחלה או \".*\" בסוף."
 				}
 			}
 		},
@@ -802,7 +802,7 @@
 				},
 				"sites": {
 					"name": "אתרים",
-					"description": "אתרים (www.example.com), תווים כלליים לדומיין (*.example.com, *.example.*) או כתובות אינטרנט (https://example.com/page). תווים כלליים רק כ-\"*.\" בהתחלה או \".*\" בסוף."
+					"description": "אתרים (example.com), תווים כלליים לדומיין (*.example.com, *.example.*) או כתובות אינטרנט (example.com/page). תווים כלליים רק כ-\"*.\" בהתחלה או \".*\" בסוף."
 				}
 			}
 		},
@@ -820,7 +820,7 @@
 				},
 				"sites": {
 					"name": "אתרים",
-					"description": "אתרים (www.example.com), תווים כלליים לדומיין (*.example.com, *.example.*) או כתובות אינטרנט (https://example.com/page). תווים כלליים רק כ-\"*.\" בהתחלה או \".*\" בסוף."
+					"description": "אתרים (example.com), תווים כלליים לדומיין (*.example.com, *.example.*) או כתובות אינטרנט (example.com/page). תווים כלליים רק כ-\"*.\" בהתחלה או \".*\" בסוף."
 				}
 			}
 		},

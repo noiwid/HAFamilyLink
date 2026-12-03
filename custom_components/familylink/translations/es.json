@@ -784,7 +784,7 @@
 				},
 				"sites": {
 					"name": "Sitios",
-					"description": "Sitios web (www.example.com), comodines de dominio (*.example.com, *.example.*) o direcciones web (https://example.com/page). Los comodines solo pueden ir al principio como «*.» o al final como «.*»."
+					"description": "Sitios web (example.com), comodines de dominio (*.example.com, *.example.*) o direcciones web (example.com/page). Los comodines solo pueden ir al principio como «*.» o al final como «.*»."
 				}
 			}
 		},
@@ -802,7 +802,7 @@
 				},
 				"sites": {
 					"name": "Sitios",
-					"description": "Sitios web (www.example.com), comodines de dominio (*.example.com, *.example.*) o direcciones web (https://example.com/page). Los comodines solo pueden ir al principio como «*.» o al final como «.*»."
+					"description": "Sitios web (example.com), comodines de dominio (*.example.com, *.example.*) o direcciones web (example.com/page). Los comodines solo pueden ir al principio como «*.» o al final como «.*»."
 				}
 			}
 		},
@@ -820,7 +820,7 @@
 				},
 				"sites": {
 					"name": "Sitios",
-					"description": "Sitios web (www.example.com), comodines de dominio (*.example.com, *.example.*) o direcciones web (https://example.com/page). Los comodines solo pueden ir al principio como «*.» o al final como «.*»."
+					"description": "Sitios web (example.com), comodines de dominio (*.example.com, *.example.*) o direcciones web (example.com/page). Los comodines solo pueden ir al principio como «*.» o al final como «.*»."
 				}
 			}
 		},

@@ -784,7 +784,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Websites (www.example.com), domain wildcards (*.example.com, *.example.*) or web addresses (https://example.com/page). Wildcards only as a leading '*.' or a trailing '.*'."
+					"description": "Websites (example.com), domain wildcards (*.example.com, *.example.*) or web addresses (example.com/page). Wildcards only as a leading '*.' or a trailing '.*'."
 				}
 			}
 		},
@@ -802,7 +802,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Websites (www.example.com), domain wildcards (*.example.com, *.example.*) or web addresses (https://example.com/page). Wildcards only as a leading '*.' or a trailing '.*'."
+					"description": "Websites (example.com), domain wildcards (*.example.com, *.example.*) or web addresses (example.com/page). Wildcards only as a leading '*.' or a trailing '.*'."
 				}
 			}
 		},
@@ -820,7 +820,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Websites (www.example.com), domain wildcards (*.example.com, *.example.*) or web addresses (https://example.com/page). Wildcards only as a leading '*.' or a trailing '.*'."
+					"description": "Websites (example.com), domain wildcards (*.example.com, *.example.*) or web addresses (example.com/page). Wildcards only as a leading '*.' or a trailing '.*'."
 				}
 			}
 		},

@@ -784,7 +784,7 @@
 				},
 				"sites": {
 					"name": "Websites",
-					"description": "Websites (www.example.com), Domain-Platzhalter (*.example.com, *.example.*) oder Webadressen (https://example.com/page). Platzhalter nur als führendes '*.' oder abschließendes '.*'."
+					"description": "Websites (example.com), Domain-Platzhalter (*.example.com, *.example.*) oder Webadressen (example.com/page). Platzhalter nur als führendes '*.' oder abschließendes '.*'."
 				}
 			}
 		},
@@ -802,7 +802,7 @@
 				},
 				"sites": {
 					"name": "Websites",
-					"description": "Websites (www.example.com), Domain-Platzhalter (*.example.com, *.example.*) oder Webadressen (https://example.com/page). Platzhalter nur als führendes '*.' oder abschließendes '.*'."
+					"description": "Websites (example.com), Domain-Platzhalter (*.example.com, *.example.*) oder Webadressen (example.com/page). Platzhalter nur als führendes '*.' oder abschließendes '.*'."
 				}
 			}
 		},
@@ -820,7 +820,7 @@
 				},
 				"sites": {
 					"name": "Websites",
-					"description": "Websites (www.example.com), Domain-Platzhalter (*.example.com, *.example.*) oder Webadressen (https://example.com/page). Platzhalter nur als führendes '*.' oder abschließendes '.*'."
+					"description": "Websites (example.com), Domain-Platzhalter (*.example.com, *.example.*) oder Webadressen (example.com/page). Platzhalter nur als führendes '*.' oder abschließendes '.*'."
 				}
 			}
 		},

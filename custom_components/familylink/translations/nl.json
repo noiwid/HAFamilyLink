@@ -784,7 +784,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Websites (www.example.com), wildcards in domeinen (*.example.com, *.example.*) of webadressen (https://example.com/page). Wildcards alleen als voorvoegsel ‘*.’ of achtervoegsel ‘.*’."
+					"description": "Websites (example.com), wildcards in domeinen (*.example.com, *.example.*) of webadressen (example.com/page). Wildcards alleen als voorvoegsel ‘*.’ of achtervoegsel ‘.*’."
 				}
 			}
 		},
@@ -802,7 +802,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Websites (www.example.com), wildcards in domeinen (*.example.com, *.example.*) of webadressen (https://example.com/page). Wildcards alleen als voorvoegsel ‘*.’ of achtervoegsel ‘.*’."
+					"description": "Websites (example.com), wildcards in domeinen (*.example.com, *.example.*) of webadressen (example.com/page). Wildcards alleen als voorvoegsel ‘*.’ of achtervoegsel ‘.*’."
 				}
 			}
 		},
@@ -820,7 +820,7 @@
 				},
 				"sites": {
 					"name": "Sites",
-					"description": "Websites (www.example.com), wildcards in domeinen (*.example.com, *.example.*) of webadressen (https://example.com/page). Wildcards alleen als voorvoegsel ‘*.’ of achtervoegsel ‘.*’."
+					"description": "Websites (example.com), wildcards in domeinen (*.example.com, *.example.*) of webadressen (example.com/page). Wildcards alleen als voorvoegsel ‘*.’ of achtervoegsel ‘.*’."
 				}
 			}
 		},
