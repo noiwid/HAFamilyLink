@@ -174,7 +174,7 @@
 				"name": "Unlimited apps during downtime"
 			},
 			"strict_mode": {
-				"name": "Strict mode"
+				"name": "Tamper protection"
 			},
 			"device_lock": {
 				"name": "Device Lock"

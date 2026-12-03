@@ -174,7 +174,7 @@
 				"name": "Applications illimitées pendant le coucher"
 			},
 			"strict_mode": {
-				"name": "Mode strict"
+				"name": "Anti-contournement"
 			},
 			"device_lock": {
 				"name": "Verrouillage appareil"

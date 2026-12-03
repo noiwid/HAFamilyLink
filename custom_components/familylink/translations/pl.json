@@ -174,7 +174,7 @@
 				"name": "Aplikacje bez limitów w czasie bez dostępu"
 			},
 			"strict_mode": {
-				"name": "Tryb ścisły"
+				"name": "Ochrona przed obejściem"
 			},
 			"device_lock": {
 				"name": "Blokada urządzenia"

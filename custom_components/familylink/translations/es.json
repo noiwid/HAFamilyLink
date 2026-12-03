@@ -174,7 +174,7 @@
 				"name": "Apps sin límite durante la hora de dormir"
 			},
 			"strict_mode": {
-				"name": "Modo estricto"
+				"name": "Antielusión"
 			},
 			"device_lock": {
 				"name": "Bloqueo del dispositivo"

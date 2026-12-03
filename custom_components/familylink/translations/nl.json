@@ -174,7 +174,7 @@
 				"name": "Onbeperkte apps tijdens downtime"
 			},
 			"strict_mode": {
-				"name": "Strikte modus"
+				"name": "Omzeilbeveiliging"
 			},
 			"device_lock": {
 				"name": "Apparaatvergrendeling"

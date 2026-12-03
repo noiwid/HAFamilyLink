@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- **Entity and action names in the language of Home Assistant** (#271, thanks to @eWuPi). Entities use translation keys, so their names follow the Home Assistant language (English, French, German, Spanish, Polish, Dutch, Hebrew), with English as the fallback; the actions' fields are translated too. Entity ids, history and statistics are unchanged; the names shown change for every language but English, and an entity you renamed keeps your name. The tamper protection switch is named "Tamper protection" in every language.
 - **A `reset_bonus` action** (#273, thanks to @theSiegs). It ends every bonus of the day on a device, like the Reset Bonus button, so an automation can take a bonus back (at bedtime, say). Same targeting as `add_time_bonus`; a device without a bonus is a no-op. The button and the action share one method.
 
 ### Fixed
