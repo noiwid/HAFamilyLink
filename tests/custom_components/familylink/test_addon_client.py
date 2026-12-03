@@ -584,3 +584,35 @@ def test_unknown_auth_source_is_rejected(hass) -> None:
 
 async def _return_none():
     return None
+
+
+async def test_supervisor_lookup_uses_core_client(hass, monkeypatch) -> None:
+    """The add-on is found through Core's Supervisor client, not the raw token."""
+    from types import SimpleNamespace
+
+    from homeassistant.components import hassio
+
+    addons = [
+        SimpleNamespace(slug="core_mosquitto", state="started"),
+        SimpleNamespace(slug="92c20130_familylink-playwright", state="started"),
+    ]
+    supervisor = SimpleNamespace(
+        addons=SimpleNamespace(list=AsyncMock(return_value=addons))
+    )
+    monkeypatch.setattr(
+        hassio, "get_supervisor_client", lambda _hass: supervisor, raising=False
+    )
+    monkeypatch.setattr(
+        addon_client.aiohttp,
+        "ClientSession",
+        lambda *a, **k: pytest.fail("raw Supervisor API call"),
+    )
+    client = addon_client.AddonCookieClient(hass)
+
+    assert await client._resolve_addon_url() is None  # hassio not loaded
+
+    hass.config.components.add("hassio")
+    assert await client._resolve_addon_url() == STOPPED_ADDON_URL
+
+    addons[1].state = "stopped"
+    assert await client._resolve_addon_url() is None
