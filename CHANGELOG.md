@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - **A `reset_bonus` action** (#273, thanks to @theSiegs). It ends every bonus of the day on a device, like the Reset Bonus button, so an automation can take a bonus back (at bedtime, say). Same targeting as `add_time_bonus`; a device without a bonus is a no-op. The button and the action share one method.
 
+### Fixed
+- **No more "Deprecated use of the Supervisor API token" repair.** The add-on lookup called the Supervisor API directly with `SUPERVISOR_TOKEN`, which Home Assistant flags and which stops working in 2027.6. It now goes through Home Assistant's own Supervisor client (`hassio.get_supervisor_client`); Home Assistant versions without that client keep the old lookup.
+
 ## [2.9.3] - 2026-11-26
 
 ### Added
