@@ -518,6 +518,24 @@
 				}
 			}
 		},
+		"reset_bonus": {
+			"name": "Bonus zurücksetzen",
+			"description": "Beendet alle Zeitboni des Tages auf einem Gerät, wie die Schaltfläche „Bonus zurücksetzen“ des Geräts (auch in der Family Link App hinzugefügte Boni). Ohne Wirkung, wenn kein Bonus vorhanden ist. Es kann entweder eine Geräteentität ausgewählt oder device_id/child_id manuell angegeben werden.",
+			"fields": {
+				"entity_id": {
+					"name": "Geräteentität",
+					"description": "Family-Link-Geräteschalter auswählen (empfohlen – device_id und child_id werden automatisch ermittelt)"
+				},
+				"device_id": {
+					"name": "Geräte-ID (manuell)",
+					"description": "Geräte-ID (Gerätetoken) – nur nötig, wenn kein Entitätsselektor verwendet wird"
+				},
+				"child_id": {
+					"name": "Kind-ID (manuell)",
+					"description": "Benutzer-ID des Kindes – nur nötig, wenn kein Entitätsselektor verwendet wird"
+				}
+			}
+		},
 		"enable_bedtime": {
 			"name": "Schlafenszeit aktivieren",
 			"description": "Aktiviert die Schlafenszeit-Einschränkungen (Downtime) für ein Kind. Es kann entweder eine Entität ausgewählt oder child_id manuell angegeben werden.",

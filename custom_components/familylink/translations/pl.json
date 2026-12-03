@@ -518,6 +518,24 @@
 				}
 			}
 		},
+		"reset_bonus": {
+			"name": "Zeruj bonus czasowy",
+			"description": "Kończy wszystkie bonusy czasowe z danego dnia na urządzeniu, tak jak przycisk „Zeruj bonus czasowy” urządzenia (również bonusy dodane w aplikacji Family Link). Nic nie robi, gdy nie ma bonusu. Można wybrać encję urządzenia ALBO podać device_id/child_id ręcznie.",
+			"fields": {
+				"entity_id": {
+					"name": "Encja urządzenia",
+					"description": "Wybierz przełącznik urządzenia Family Link (zalecane — automatycznie wyodrębnia device_id i child_id)"
+				},
+				"device_id": {
+					"name": "ID urządzenia (ręcznie)",
+					"description": "Identyfikator urządzenia (token urządzenia) — potrzebny tylko wtedy, gdy nie używa się selektora encji"
+				},
+				"child_id": {
+					"name": "ID dziecka (ręcznie)",
+					"description": "Identyfikator użytkownika dziecka — potrzebny tylko wtedy, gdy nie używa się selektora encji"
+				}
+			}
+		},
 		"enable_bedtime": {
 			"name": "Włącz porę snu",
 			"description": "Włącza ograniczenia pory snu (downtime) dla dziecka. Można wybrać encję ALBO podać child_id ręcznie.",

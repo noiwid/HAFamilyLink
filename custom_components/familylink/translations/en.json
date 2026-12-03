@@ -518,6 +518,24 @@
 				}
 			}
 		},
+		"reset_bonus": {
+			"name": "Reset Bonus",
+			"description": "End every time bonus of the day on a device, as the device's Reset Bonus button does (bonuses added in the Family Link app included). Does nothing when there is no bonus. You can either select a device entity OR provide device_id/child_id manually.",
+			"fields": {
+				"entity_id": {
+					"name": "Device Entity",
+					"description": "Select a Family Link device switch (recommended - automatically extracts device_id and child_id)"
+				},
+				"device_id": {
+					"name": "Device ID (manual)",
+					"description": "Device ID (device token) - only needed if not using entity selector"
+				},
+				"child_id": {
+					"name": "Child ID (manual)",
+					"description": "Child's user ID - only needed if not using entity selector"
+				}
+			}
+		},
 		"enable_bedtime": {
 			"name": "Enable Bedtime",
 			"description": "Enable bedtime (downtime) restrictions for a child. You can either select an entity OR provide child_id manually.",

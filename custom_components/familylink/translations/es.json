@@ -518,6 +518,24 @@
 				}
 			}
 		},
+		"reset_bonus": {
+			"name": "Restablecer tiempo extra",
+			"description": "Termina todo el tiempo extra del día en un dispositivo, como el botón Restablecer tiempo extra del dispositivo (incluido el añadido en la aplicación Family Link). No hace nada si no hay tiempo extra. Puedes seleccionar la entidad de un dispositivo O indicar device_id/child_id manualmente.",
+			"fields": {
+				"entity_id": {
+					"name": "Entidad del dispositivo",
+					"description": "Selecciona un interruptor de dispositivo de Family Link (recomendado: extrae device_id y child_id automáticamente)"
+				},
+				"device_id": {
+					"name": "ID del dispositivo (manual)",
+					"description": "ID del dispositivo (token del dispositivo); solo es necesario si no usas el selector de entidad"
+				},
+				"child_id": {
+					"name": "ID del niño (manual)",
+					"description": "ID de usuario del niño; solo es necesario si no usas el selector de entidad"
+				}
+			}
+		},
 		"enable_bedtime": {
 			"name": "Activar la hora de dormir",
 			"description": "Activa las restricciones de hora de dormir (descanso) de un niño. Puedes seleccionar una entidad O indicar child_id manualmente.",

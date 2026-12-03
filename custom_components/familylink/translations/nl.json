@@ -518,6 +518,24 @@
 				}
 			}
 		},
+		"reset_bonus": {
+			"name": "Bonustijd resetten",
+			"description": "Beëindigt alle tijdbonussen van de dag op een apparaat, zoals de knop Bonustijd resetten van het apparaat doet (ook bonussen die in de Family Link-app zijn toegevoegd). Doet niets als er geen bonus is. Je kunt een apparaatentiteit kiezen OF device_id/child_id handmatig opgeven.",
+			"fields": {
+				"entity_id": {
+					"name": "Entiteit van apparaat",
+					"description": "Kies een Family Link-apparaatschakelaar (aanbevolen — extraheert automatisch device_id en child_id)"
+				},
+				"device_id": {
+					"name": "Apparaat-ID (handmatig)",
+					"description": "Apparaat-ID (apparaattoken) — alleen nodig als je de entiteitskiezer niet gebruikt"
+				},
+				"child_id": {
+					"name": "Kind-ID (handmatig)",
+					"description": "Gebruikers-ID van het kind — alleen nodig als je de entiteitskiezer niet gebruikt"
+				}
+			}
+		},
 		"enable_bedtime": {
 			"name": "Bedtijd inschakelen",
 			"description": "Schakelt bedtijd- (downtime)beperkingen in voor een kind. Je kunt een entiteit kiezen OF child_id handmatig opgeven.",

@@ -518,6 +518,24 @@
 				}
 			}
 		},
+		"reset_bonus": {
+			"name": "Réinitialiser le bonus",
+			"description": "Met fin à tous les bonus de temps du jour sur un appareil, comme le bouton Réinitialiser le bonus de l'appareil (bonus ajoutés dans l'application Family Link compris). Sans effet s'il n'y a aucun bonus. Vous pouvez soit sélectionner une entité d'appareil, soit fournir device_id/child_id manuellement.",
+			"fields": {
+				"entity_id": {
+					"name": "Entité appareil",
+					"description": "Sélectionnez un interrupteur d'appareil Family Link (recommandé — extrait automatiquement device_id et child_id)"
+				},
+				"device_id": {
+					"name": "ID de l'appareil (manuel)",
+					"description": "ID de l'appareil (jeton de l'appareil) — nécessaire uniquement si vous n'utilisez pas le sélecteur d'entité"
+				},
+				"child_id": {
+					"name": "ID de l'enfant (manuel)",
+					"description": "ID utilisateur de l'enfant — nécessaire uniquement si vous n'utilisez pas le sélecteur d'entité"
+				}
+			}
+		},
 		"enable_bedtime": {
 			"name": "Activer le coucher",
 			"description": "Active les restrictions de coucher (temps d'arrêt) pour un enfant. Vous pouvez soit sélectionner une entité, soit fournir child_id manuellement.",
