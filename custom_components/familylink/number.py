@@ -16,7 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.util import dt as dt_util
+from homeassistant.util import dt as dt_util, slugify
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -79,6 +79,7 @@ class FamilyLinkDailyLimitNumber(CoordinatorEntity, NumberEntity):
 		self._day = day
 		self._attr_has_entity_name = True
 		self._attr_translation_key = f"daily_limit_{DAY_NAMES[day].lower()}"
+		self.entity_id = "number." + slugify(f"{child_name} (Family Link) {DAY_NAMES[day]} limit")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_daily_limit_{day}"
 
 	@property

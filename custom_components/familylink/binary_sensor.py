@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import dt as dt_util
+from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
 	CAP_BEDTIME,
@@ -171,6 +171,7 @@ class BedtimeActiveBinarySensor(DeviceTimeBinarySensor):
 
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "bedtime_active"
+		self.entity_id = "binary_sensor." + slugify(f"{device_name} Bedtime Active")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_{device_id}_bedtime_active"
 
 	@property
@@ -237,6 +238,7 @@ class SchoolTimeActiveBinarySensor(DeviceTimeBinarySensor):
 
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "school_time_active"
+		self.entity_id = "binary_sensor." + slugify(f"{device_name} School Time Active")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_{device_id}_schooltime_active"
 
 	@property
@@ -303,6 +305,7 @@ class DailyLimitReachedBinarySensor(DeviceTimeBinarySensor):
 
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "daily_limit_reached"
+		self.entity_id = "binary_sensor." + slugify(f"{device_name} Daily Limit Reached")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_{device_id}_daily_limit_reached"
 
 	@property

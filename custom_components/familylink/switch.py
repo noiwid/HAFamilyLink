@@ -14,6 +14,7 @@ from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoredExtraData, RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from .const import (
 	CONF_STRICT_MODE,
@@ -316,6 +317,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 		self._child_name = child_name
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "bedtime"
+		self.entity_id = "switch." + slugify(f"{child_name} Bedtime")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_bedtime"
 		self._attr_entity_category = EntityCategory.CONFIG
 
@@ -423,6 +425,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 		self._child_name = child_name
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "school_time"
+		self.entity_id = "switch." + slugify(f"{child_name} School Time")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_school_time"
 		self._attr_entity_category = EntityCategory.CONFIG
 
@@ -551,6 +554,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 		self._child_name = child_name
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "daily_limit"
+		self.entity_id = "switch." + slugify(f"{child_name} Daily Limit")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_daily_limit"
 		self._attr_entity_category = EntityCategory.CONFIG
 
@@ -657,6 +661,7 @@ class FamilyLinkDowntimeUnlimitedAppsSwitch(CoordinatorEntity, SwitchEntity):
 		self._child_name = child_name
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "downtime_unlimited_apps"
+		self.entity_id = "switch." + slugify(f"{child_name} (Family Link) Unlimited apps during downtime")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_downtime_unlimited_apps"
 
 	@property
@@ -749,8 +754,8 @@ class FamilyLinkStrictModeSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity)
 		self._child_id = child_id
 		self._child_name = child_name
 		self._attr_has_entity_name = True
-		self._attr_has_entity_name = True
 		self._attr_translation_key = "strict_mode"
+		self.entity_id = "switch." + slugify(f"{child_name} (Family Link) Strict mode")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_strict_mode"
 		self._attr_entity_category = EntityCategory.CONFIG
 

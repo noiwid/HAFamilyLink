@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from .const import CAP_RING, CAPS_BONUS, DOMAIN, LOGGER_NAME
 from .permissions import async_check_entity_action
@@ -101,6 +102,7 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
 
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "add_bonus"
+		self.entity_id = "button." + slugify(f"{device['name']} +{bonus_minutes}min")
 		self._attr_translation_placeholders = {"minutes": str(bonus_minutes)}
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_{device['id']}_bonus_{bonus_minutes}min"
 
@@ -165,6 +167,7 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
 
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "reset_bonus"
+		self.entity_id = "button." + slugify(f"{device['name']} Reset Bonus")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_{device['id']}_reset_bonus"
 
 	@property
@@ -245,6 +248,7 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
 
 		self._attr_has_entity_name = True
 		self._attr_translation_key = "ring"
+		self.entity_id = "button." + slugify(f"{device['name']} Ring")
 		self._attr_unique_id = f"{DOMAIN}_{child_id}_{device['id']}_ring"
 
 	@property
