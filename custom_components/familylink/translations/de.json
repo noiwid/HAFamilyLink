@@ -886,5 +886,28 @@
 				}
 			}
 		}
+	},
+	"exceptions": {
+		"notification_auth_title": {
+			"message": "Google Family Link - Anmeldung erforderlich"
+		},
+		"notification_auth_message": {
+			"message": "Deine Google Family Link Sitzung ist abgelaufen.\n\nMelde dich mit dem Add-on **Family Link Auth** erneut an:\n1. Öffne das Add-on\n2. Klicke auf **Web-UI öffnen**\n3. Melde dich mit deinem Google-Konto an\n4. Die Integration läuft nach der Anmeldung von selbst weiter."
+		},
+		"notification_lock_bypassed_title": {
+			"message": "Google Family Link - Sperre umgangen"
+		},
+		"notification_lock_bypassed_device": {
+			"message": "**{device}** ({child}): Die Sperre hält nicht."
+		},
+		"notification_lock_bypassed_count": {
+			"message": "Heute {count} Mal entsperrt, der strenge Modus hat jede Entsperrung aufgehoben. Zuletzt um {time}."
+		},
+		"notification_lock_bypassed_gave_up": {
+			"message": "Der strenge Modus hat nach {tries} Versuchen aufgegeben: Das Gerät kann entsperrt bleiben, bis sich der Zustand ändert."
+		},
+		"notification_lock_bypassed_slowed": {
+			"message": "Die Entsperrung widersteht {tries} Versuchen: Der strenge Modus hebt sie weiter alle {minutes} Min. auf, bis die Einschränkung endet."
+		}
 	}
 }

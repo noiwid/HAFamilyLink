@@ -886,5 +886,28 @@
 				}
 			}
 		}
+	},
+	"exceptions": {
+		"notification_auth_title": {
+			"message": "Google Family Link - Connexion requise"
+		},
+		"notification_auth_message": {
+			"message": "Votre session Google Family Link a expiré.\n\nReconnectez-vous avec l'add-on **Family Link Auth** :\n1. Ouvrez l'add-on\n2. Cliquez sur **Ouvrir l'interface web**\n3. Connectez-vous avec votre compte Google\n4. L'intégration reprend d'elle-même une fois connecté."
+		},
+		"notification_lock_bypassed_title": {
+			"message": "Google Family Link - Verrou contourné"
+		},
+		"notification_lock_bypassed_device": {
+			"message": "**{device}** ({child}) : le verrou ne tient pas."
+		},
+		"notification_lock_bypassed_count": {
+			"message": "Déverrouillé {count} fois aujourd'hui, le mode strict a annulé chaque déverrouillage. Dernier à {time}."
+		},
+		"notification_lock_bypassed_gave_up": {
+			"message": "Le mode strict a abandonné après {tries} essais : l'appareil peut rester déverrouillé jusqu'au prochain changement d'état."
+		},
+		"notification_lock_bypassed_slowed": {
+			"message": "Le déverrouillage résiste à {tries} essais : le mode strict continue de l'annuler toutes les {minutes} min jusqu'à la fin de la restriction."
+		}
 	}
 }

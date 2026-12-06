@@ -886,5 +886,28 @@
 				}
 			}
 		}
+	},
+	"exceptions": {
+		"notification_auth_title": {
+			"message": "Google Family Link - Aanmelden vereist"
+		},
+		"notification_auth_message": {
+			"message": "Je Google Family Link-sessie is verlopen.\n\nMeld je opnieuw aan met de add-on **Family Link Auth**:\n1. Open de add-on\n2. Klik op **Web-UI openen**\n3. Meld je aan met je Google-account\n4. De integratie gaat vanzelf verder zodra je bent aangemeld."
+		},
+		"notification_lock_bypassed_title": {
+			"message": "Google Family Link - Vergrendeling omzeild"
+		},
+		"notification_lock_bypassed_device": {
+			"message": "**{device}** ({child}): de vergrendeling houdt geen stand."
+		},
+		"notification_lock_bypassed_count": {
+			"message": "Vandaag {count} keer ontgrendeld, de strikte modus heeft elke ontgrendeling teruggedraaid. Laatste om {time}."
+		},
+		"notification_lock_bypassed_gave_up": {
+			"message": "De strikte modus heeft het na {tries} pogingen opgegeven: het apparaat kan ontgrendeld blijven tot de status verandert."
+		},
+		"notification_lock_bypassed_slowed": {
+			"message": "De ontgrendeling weerstaat {tries} pogingen: de strikte modus draait haar elke {minutes} min terug tot de beperking eindigt."
+		}
 	}
 }

@@ -886,5 +886,28 @@
 				}
 			}
 		}
+	},
+	"exceptions": {
+		"notification_auth_title": {
+			"message": "Google Family Link - Wymagane logowanie"
+		},
+		"notification_auth_message": {
+			"message": "Twoja sesja Google Family Link wygasła.\n\nZaloguj się ponownie za pomocą dodatku **Family Link Auth**:\n1. Otwórz dodatek\n2. Kliknij **Otwórz interfejs WWW**\n3. Zaloguj się kontem Google\n4. Integracja wznowi działanie sama po zalogowaniu."
+		},
+		"notification_lock_bypassed_title": {
+			"message": "Google Family Link - Blokada obejściona"
+		},
+		"notification_lock_bypassed_device": {
+			"message": "**{device}** ({child}): blokada nie działa."
+		},
+		"notification_lock_bypassed_count": {
+			"message": "Odblokowano {count} razy dzisiaj, tryb ścisły cofnął każde odblokowanie. Ostatnie o {time}."
+		},
+		"notification_lock_bypassed_gave_up": {
+			"message": "Tryb ścisły poddał się po {tries} próbach: urządzenie może pozostać odblokowane do zmiany stanu."
+		},
+		"notification_lock_bypassed_slowed": {
+			"message": "Odblokowanie opiera się {tries} próbom: tryb ścisły cofa je dalej co {minutes} min do końca ograniczenia."
+		}
 	}
 }

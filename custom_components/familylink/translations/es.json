@@ -886,5 +886,28 @@
 				}
 			}
 		}
+	},
+	"exceptions": {
+		"notification_auth_title": {
+			"message": "Google Family Link - Inicio de sesión necesario"
+		},
+		"notification_auth_message": {
+			"message": "Tu sesión de Google Family Link ha caducado.\n\nVuelve a iniciar sesión con el complemento **Family Link Auth**:\n1. Abre el complemento\n2. Haz clic en **Abrir interfaz web**\n3. Inicia sesión con tu cuenta de Google\n4. La integración se reanuda sola una vez iniciada la sesión."
+		},
+		"notification_lock_bypassed_title": {
+			"message": "Google Family Link - Bloqueo eludido"
+		},
+		"notification_lock_bypassed_device": {
+			"message": "**{device}** ({child}): el bloqueo no se mantiene."
+		},
+		"notification_lock_bypassed_count": {
+			"message": "Desbloqueado {count} veces hoy, el modo estricto anuló cada desbloqueo. El último a las {time}."
+		},
+		"notification_lock_bypassed_gave_up": {
+			"message": "El modo estricto se rindió tras {tries} intentos: el dispositivo puede quedar desbloqueado hasta que cambie el estado."
+		},
+		"notification_lock_bypassed_slowed": {
+			"message": "El desbloqueo resiste {tries} intentos: el modo estricto lo sigue anulando cada {minutes} min hasta que termine la restricción."
+		}
 	}
 }

@@ -14,6 +14,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -905,20 +906,26 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"persistent_notification",
 			"create",
 			{
-				"title": "Google Family Link - Authentication Required",
-				"message": (
-					"Your Google Family Link session has expired.\n\n"
-					"Please re-authenticate using the **Family Link Auth** add-on:\n"
-					"1. Open the add-on in Supervisor\n"
-					"2. Click 'Open Web UI'\n"
-					"3. Log in with your Google account\n"
-					"4. The integration will automatically resume once authenticated."
-				),
+				"title": await self._notification_text("notification_auth_title"),
+				"message": await self._notification_text("notification_auth_message"),
 				"notification_id": "familylink_auth_expired",
 			},
 		)
 		self._auth_notification_sent = True
 		_LOGGER.info("Created authentication notification for user")
+
+	async def _notification_text(self, key: str, **placeholders: Any) -> str:
+		"""A notification text in the language of Home Assistant, English when it has none."""
+		full_key = f"component.{DOMAIN}.exceptions.{key}.message"
+		for language in dict.fromkeys((self.hass.config.language, "en")):
+			try:
+				text = (await async_get_translations(self.hass, language, "exceptions", {DOMAIN})).get(full_key)
+			except Exception as err:
+				_LOGGER.debug(f"Translations {language} unreadable: {err}")
+				continue
+			if text:
+				return text.format(**placeholders)
+		return key
 
 
 	# ------------------------------------------------------------------
@@ -1528,7 +1535,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		) if device_id and name in (ACTION_CANCEL_BONUS, ACTION_LOCK_DEVICE) else None
 		status["last_created_by"] = created_by
 		if created_by:
-			_LOGGER.info(f"Strict mode: the override countered by {name} was created by {created_by}")
+			_LOGGER.info(f"Strict mode: the override countered by {name} names {created_by} (unverified: not always who clicked)")
 		self.hass.bus.async_fire(EVENT_STRICT_MODE_ACTION, {
 			"child_id": child_id,
 			"child_name": child_data.get("child_name"),
@@ -1560,11 +1567,11 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			if unlock:
 				countered.setdefault(unlock, dt_util.now().strftime("%H:%M"))
 			if len(countered) >= 2 or last_try or slowed:
-				await self._async_notify_lock_bypassed(child_data, device_id, device_name, created_by, countered, last_try, slowed)
+				await self._async_notify_lock_bypassed(child_data, device_id, device_name, countered, last_try, slowed)
 
 	async def _async_notify_lock_bypassed(
 		self, child_data: dict[str, Any], device_id: str, device_name: str | None,
-		created_by: str | None, countered: dict[str, str], last_try: bool, slowed: bool = False,
+		countered: dict[str, str], last_try: bool, slowed: bool = False,
 	) -> None:
 		"""Tell the parent the lock does not hold: one notification per child, device and day, updated."""
 		child_id = child_data.get("child_id")
@@ -1573,29 +1580,30 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# Names come from Google (a device can be renamed): no markdown, no link
 			return re.sub(r"(?i)www\.", "www ", re.sub(r"[\\`*_\[\]()<>#|!~:/\r\n]", " ", str(text))).strip()
 
-		lines = [f"**{_plain(device_name or device_id)}** ({_plain(child_data.get('child_name') or child_id)}): the lock does not hold."]
+		# No author: the account Google gives for an unlock did not match who
+		# clicked in a live test (2026-12-06), it is only logged
+		text = self._notification_text
+		lines = [await text(
+			"notification_lock_bypassed_device",
+			device=_plain(device_name or device_id), child=_plain(child_data.get("child_name") or child_id),
+		)]
 		if countered:
-			lines.append(
-				f"Unlocked {len(countered)} times today, strict mode countered each unlock. "
-				f"Last one at {list(countered.values())[-1]}"
-				+ (f", created by {_plain(created_by)}." if created_by else ".")
-			)
+			lines.append(await text(
+				"notification_lock_bypassed_count", count=len(countered), time=list(countered.values())[-1],
+			))
 		if last_try:
-			lines.append(
-				f"Strict mode gave up after {STRICT_MODE_MAX_ATTEMPTS} tries: "
-				"the device may stay unlocked until the state changes."
-			)
+			lines.append(await text("notification_lock_bypassed_gave_up", tries=STRICT_MODE_MAX_ATTEMPTS))
 		if slowed:
-			lines.append(
-				f"The unlock resists {STRICT_MODE_MAX_ATTEMPTS} tries: strict mode keeps countering it "
-				f"every {STRICT_MODE_SLOW_COOLDOWN // 60} min until the restriction ends."
-			)
+			lines.append(await text(
+				"notification_lock_bypassed_slowed",
+				tries=STRICT_MODE_MAX_ATTEMPTS, minutes=STRICT_MODE_SLOW_COOLDOWN // 60,
+			))
 		try:
 			await self.hass.services.async_call(
 				"persistent_notification",
 				"create",
 				{
-					"title": "Google Family Link - Lock bypassed",
+					"title": await text("notification_lock_bypassed_title"),
 					"message": "\n\n".join(lines),
 					"notification_id": f"familylink_lock_bypassed_{child_id}_{device_id}_{dt_util.now().date().isoformat()}",
 				},

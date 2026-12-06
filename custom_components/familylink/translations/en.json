@@ -886,5 +886,28 @@
 				}
 			}
 		}
+	},
+	"exceptions": {
+		"notification_auth_title": {
+			"message": "Google Family Link - Authentication required"
+		},
+		"notification_auth_message": {
+			"message": "Your Google Family Link session has expired.\n\nPlease sign in again with the **Family Link Auth** add-on:\n1. Open the add-on\n2. Click **Open Web UI**\n3. Sign in with your Google account\n4. The integration resumes on its own once you are signed in."
+		},
+		"notification_lock_bypassed_title": {
+			"message": "Google Family Link - Lock bypassed"
+		},
+		"notification_lock_bypassed_device": {
+			"message": "**{device}** ({child}): the lock does not hold."
+		},
+		"notification_lock_bypassed_count": {
+			"message": "Unlocked {count} times today, strict mode countered each unlock. Last one at {time}."
+		},
+		"notification_lock_bypassed_gave_up": {
+			"message": "Strict mode gave up after {tries} tries: the device may stay unlocked until the state changes."
+		},
+		"notification_lock_bypassed_slowed": {
+			"message": "The unlock resists {tries} tries: strict mode keeps countering it every {minutes} min until the restriction ends."
+		}
 	}
 }

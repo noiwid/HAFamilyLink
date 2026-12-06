@@ -9,8 +9,12 @@ is countered more slowly but never given up, and the parent is notified.
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 from custom_components.familylink import coordinator as coordinator_module
 from custom_components.familylink.coordinator import FamilyLinkDataUpdateCoordinator
@@ -21,13 +25,29 @@ from custom_components.familylink.strict_mode import (
     plan_strict_actions,
 )
 
+TRANSLATIONS = Path(coordinator_module.__file__).parent / "translations"
 CHILD = "child-1"
+
+
+async def _translations(hass, language, category, integrations):
+    """The integration's own translation files, as Home Assistant flattens them."""
+    path = TRANSLATIONS / f"{language}.json"
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))[category]
+    return {f"component.familylink.{category}.{k}.message": v["message"] for k, v in data.items()}
+
+
+@pytest.fixture(autouse=True)
+def _ha_translations(monkeypatch):
+    monkeypatch.setattr(coordinator_module, "async_get_translations", _translations)
 DEVICE = "device-1"
 
 
 def _coordinator() -> FamilyLinkDataUpdateCoordinator:
     coordinator = FamilyLinkDataUpdateCoordinator.__new__(FamilyLinkDataUpdateCoordinator)
     coordinator.hass = MagicMock()
+    coordinator.hass.config.language = "en"
     coordinator.hass.services.async_call = AsyncMock()
     coordinator.client = MagicMock()
     coordinator.client.async_cancel_time_bonus = AsyncMock(return_value=True)
@@ -100,7 +120,8 @@ async def test_every_unlock_of_the_night_is_countered(monkeypatch) -> None:
     assert len(notes) == 4
     assert {n["notification_id"] for n in notes} == {f"familylink_lock_bypassed_{CHILD}_{DEVICE}_2026-12-05"}
     assert "Unlocked 5 times" in notes[-1]["message"]
-    assert "00:35" in notes[-1]["message"] and "created by Kid" in notes[-1]["message"]
+    assert "00:35" in notes[-1]["message"]
+    assert notes[-1]["title"] == "Google Family Link - Lock bypassed"
     assert "Phone" in notes[-1]["message"]
 
     # The same unlock survives its delete: locked instead, never given up
@@ -155,7 +176,7 @@ async def test_names_from_google_carry_no_link(monkeypatch) -> None:
     monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
     coordinator = _coordinator()
     child = {**_child("A"), "child_name": "[x](https://evil.example)\nwww.evil.example"}
-    await coordinator._async_notify_lock_bypassed(child, DEVICE, "Phone", None, {"A": "00:35", "B": "00:40"}, False)
+    await coordinator._async_notify_lock_bypassed(child, DEVICE, "Phone", {"A": "00:35", "B": "00:40"}, False)
     message = _notifications(coordinator)[0]["message"]
     assert "https:" not in message and "www." not in message and "](" not in message
 
@@ -212,3 +233,19 @@ async def test_a_lock_decided_from_ha_is_never_given_up(monkeypatch) -> None:
     await poll("D", 300)
     assert coordinator.client.async_control_device.await_count == 7
     assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: "lock"}
+
+
+async def test_notification_in_the_language_of_home_assistant(monkeypatch) -> None:
+    """French HA, French notification; a language the integration lacks falls back to English."""
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
+    for language, title, line in (
+        ("fr", "Google Family Link - Verrou contourné", "Déverrouillé 2 fois aujourd'hui"),
+        ("it", "Google Family Link - Lock bypassed", "Unlocked 2 times today"),
+    ):
+        coordinator = _coordinator()
+        coordinator.hass.config.language = language
+        await coordinator._async_notify_lock_bypassed(_child("A"), DEVICE, "Phone", {"A": "00:35", "B": "00:40"}, True, True)
+        note = _notifications(coordinator)[0]
+        assert note["title"] == title
+        assert line in note["message"] and "00:40" in note["message"] and "Phone" in note["message"]
+        assert "{" not in note["message"]

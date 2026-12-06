@@ -886,5 +886,28 @@
 				}
 			}
 		}
+	},
+	"exceptions": {
+		"notification_auth_title": {
+			"message": "Google Family Link - נדרשת התחברות"
+		},
+		"notification_auth_message": {
+			"message": "פג תוקף ההפעלה של Google Family Link.\n\nהתחבר מחדש באמצעות התוסף **Family Link Auth**:\n1. פתח את התוסף\n2. לחץ על **פתח ממשק אינטרנט**\n3. התחבר עם חשבון Google שלך\n4. האינטגרציה תמשיך מעצמה לאחר ההתחברות."
+		},
+		"notification_lock_bypassed_title": {
+			"message": "Google Family Link - הנעילה נעקפה"
+		},
+		"notification_lock_bypassed_device": {
+			"message": "**{device}** ({child}): הנעילה לא מחזיקה."
+		},
+		"notification_lock_bypassed_count": {
+			"message": "בוטלה הנעילה {count} פעמים היום, המצב המחמיר ביטל כל שחרור. האחרון בשעה {time}."
+		},
+		"notification_lock_bypassed_gave_up": {
+			"message": "המצב המחמיר ויתר אחרי {tries} ניסיונות: המכשיר עשוי להישאר פתוח עד שהמצב ישתנה."
+		},
+		"notification_lock_bypassed_slowed": {
+			"message": "השחרור עומד בפני {tries} ניסיונות: המצב המחמיר ממשיך לבטל אותו כל {minutes} דק' עד סוף ההגבלה."
+		}
 	}
 }
