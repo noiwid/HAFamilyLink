@@ -1454,9 +1454,12 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				# Google's schedule. The same override still listed on a later try:
 				# Google ignored the delete (it answers 200 to writes it drops), lock
 				if action.get("override_id") and attempts == 0:
-					success = await self.client.async_cancel_time_bonus(
-						override_id=action["override_id"], account_id=child_id
-					)
+					try:
+						success = await self.client.async_cancel_time_bonus(
+							override_id=action["override_id"], account_id=child_id
+						)
+					except Exception as err:  # the lock below is the fallback
+						_LOGGER.warning(f"Strict mode: unlock override delete failed for {device_id}: {err}")
 					if success and self._intents_for(child_id)["devices"].get(device_id) == DEVICE_INTENT_AUTO_LOCK:
 						# The override replaced the strict mode lock: none left to lift in the morning
 						self.clear_device_intent(child_id, device_id)
@@ -1562,7 +1565,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 		def _plain(text: Any) -> str:
 			# Names come from Google (a device can be renamed): no markdown, no link
-			return re.sub(r"[\\`*_\[\]()<>#|!~]", "", str(text))
+			return re.sub(r"(?i)www\.", "www ", re.sub(r"[\\`*_\[\]()<>#|!~:/\r\n]", " ", str(text))).strip()
 
 		lines = [f"**{_plain(device_name or device_id)}** ({_plain(child_data.get('child_name') or child_id)}): the lock does not hold."]
 		if countered:

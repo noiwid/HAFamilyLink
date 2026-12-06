@@ -143,8 +143,18 @@ async def test_after_a_night_of_deletes_nothing_is_unlocked_in_the_morning(monke
 
 async def test_a_failed_delete_locks_the_device(monkeypatch) -> None:
     monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
+    for failure in ({"return_value": False}, {"side_effect": RuntimeError("401")}):
+        coordinator = _coordinator()
+        coordinator.client.async_cancel_time_bonus = AsyncMock(**failure)
+        await coordinator._async_enforce_strict_mode({"children_data": [_child("A")]})
+        coordinator.client.async_control_device.assert_awaited_once()
+        assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: DEVICE_INTENT_AUTO_LOCK}
+
+
+async def test_names_from_google_carry_no_link(monkeypatch) -> None:
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
     coordinator = _coordinator()
-    coordinator.client.async_cancel_time_bonus = AsyncMock(return_value=False)
-    await coordinator._async_enforce_strict_mode({"children_data": [_child("A")]})
-    coordinator.client.async_control_device.assert_awaited_once()
-    assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: DEVICE_INTENT_AUTO_LOCK}
+    child = {**_child("A"), "child_name": "[x](https://evil.example)\nwww.evil.example"}
+    await coordinator._async_notify_lock_bypassed(child, DEVICE, "Phone", None, {"A": "00:35", "B": "00:40"}, False)
+    message = _notifications(coordinator)[0]["message"]
+    assert "https:" not in message and "www." not in message and "](" not in message
