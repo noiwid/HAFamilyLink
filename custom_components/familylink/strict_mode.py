@@ -15,8 +15,10 @@ The four rules mirror the automations parents were writing by hand:
   unlocked on Google's side -> locked again; unlocked from HA today and
   locked on Google's side -> unlocked again; no HA decision and a Google
   unlock override (code 3 or 4) bypassing an active bedtime, school time or
-  reached daily limit -> locked again, and unlocked by strict mode itself
-  once the restriction is over, as Google would have done. A bonus granted
+  reached daily limit -> the override is deleted (the device falls back
+  under Google's schedule) or, failing that, the device is locked again and
+  unlocked by strict mode itself once the restriction is over, as Google
+  would have done. A bonus granted
   from HA suspends the relock for its duration: the parent chose to give
   that time, the lock is put back once the bonus is over
 - ``bedtime``, ``daily_limit``, ``school_time``: the policy cannot be changed
@@ -158,6 +160,14 @@ def _plan_device_lock(
 	def _action(name: str, reason: str, **extra: Any) -> dict[str, Any]:
 		return {"action": name, "child_id": child_id, "device_id": device_id, "reason": reason, **extra}
 
+	# An unlock override is deleted rather than covered by a lock: the device
+	# falls back under Google's schedule, nothing to lift in the morning. Its
+	# id also makes each new unlock a new correction (2026-12-05: a new code 3
+	# 30-60 s after every lock, given up after 3 tries, phone free until 3 am)
+	unlock_id = {"override_id": time_data["lock_override_id"]} if (
+		override in LOCK_OVERRIDE_UNLOCKS and time_data.get("lock_override_id")
+	) else {}
+
 	if intent == "lock":
 		if not locked and not ha_bonus:
 			return [_action(ACTION_LOCK_DEVICE, "unlocked on Google's side while locked from Home Assistant")]
@@ -174,7 +184,7 @@ def _plan_device_lock(
 			# lock it placed, as Google's schedule would have done.
 			return [_action(ACTION_UNLOCK_DEVICE, "restriction over, lifting the strict mode lock", clear_intent=True)]
 		if not locked and not ha_bonus:
-			return [_action(ACTION_LOCK_DEVICE, f"bypass of {active} ({'unlock override' if override in LOCK_OVERRIDE_UNLOCKS else 'lock lifted'})", record=DEVICE_INTENT_AUTO_LOCK)]
+			return [_action(ACTION_LOCK_DEVICE, f"bypass of {active} ({'unlock override' if override in LOCK_OVERRIDE_UNLOCKS else 'lock lifted'})", record=DEVICE_INTENT_AUTO_LOCK, **unlock_id)]
 		return []
 
 	# No HA decision: only a Google-side unlock override that bypasses an
@@ -186,7 +196,7 @@ def _plan_device_lock(
 		and not locked
 		and (time_data.get("bonus_minutes") or 0) <= 0
 	):
-		return [_action(ACTION_LOCK_DEVICE, f"unlock override bypassing {active}", record=DEVICE_INTENT_AUTO_LOCK)]
+		return [_action(ACTION_LOCK_DEVICE, f"unlock override bypassing {active}", record=DEVICE_INTENT_AUTO_LOCK, **unlock_id)]
 	return []
 
 

@@ -1592,6 +1592,13 @@ class FamilyLinkClient:
 							"bonus_granted_minutes": 0,
 							"bonus_override_id": None,
 							"lock_override": lock_override,
+							# Id of an unlock override (3 or 4): strict mode deletes it,
+							# the device then falls back under Google's schedule
+							"lock_override_id": (
+								device_data[0][0]
+								if lock_override in (3, 4) and isinstance(device_data[0][0], str)
+								else None
+							),
 							# Account that created the device's override (lock, unlock
 							# or bonus): strict mode names it, to tell a parent's click
 							# from a way around (2026-11-09, locks lifted at school)

@@ -75,6 +75,9 @@ async def test_app_unlock_and_missing_limit_row(monkeypatch) -> None:
     # Who created the override: told in the strict mode notification
     assert unlocked["override_by"] == "1"
     assert no_row["override_by"] is None
+    # The unlock override strict mode deletes
+    assert unlocked["lock_override_id"] == "cff6afec-10e9-44f6-8d64-7e5ee2a1c7a2"
+    assert no_row["lock_override_id"] is None
 
 
 async def test_a_quota_of_zero_is_a_limit_reached(monkeypatch) -> None:

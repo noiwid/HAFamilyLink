@@ -1,0 +1,150 @@
+"""Strict mode let bedtime go after 3 tries (night of 2026-12-04 to 05).
+
+Its lock held (locked, code 7, at 00:34:47 and 01:05:39), then 30-60 s later
+a new unlock override (code 3) showed up on both devices. Three tries in the
+day and the correction was given up: phone free until 3 am. An unlock
+override is now deleted, each new one is a new correction, one that resists
+is countered more slowly but never given up, and the parent is notified.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock
+
+from custom_components.familylink import coordinator as coordinator_module
+from custom_components.familylink.coordinator import FamilyLinkDataUpdateCoordinator
+from custom_components.familylink.strict_mode import (
+    ACTION_UNLOCK_DEVICE,
+    DEVICE_INTENT_AUTO_LOCK,
+    STRICT_RULES,
+    plan_strict_actions,
+)
+
+CHILD = "child-1"
+DEVICE = "device-1"
+
+
+def _coordinator() -> FamilyLinkDataUpdateCoordinator:
+    coordinator = FamilyLinkDataUpdateCoordinator.__new__(FamilyLinkDataUpdateCoordinator)
+    coordinator.hass = MagicMock()
+    coordinator.hass.services.async_call = AsyncMock()
+    coordinator.client = MagicMock()
+    coordinator.client.async_cancel_time_bonus = AsyncMock(return_value=True)
+    coordinator.client.async_control_device = AsyncMock(return_value=True)
+    coordinator.data = {"family_members": [{"userId": "42", "profile": {"displayName": "Kid"}}]}
+    coordinator.strict_mode_default = True
+    coordinator._strict_mode_children = {}
+    coordinator.strict_rules = frozenset(STRICT_RULES)
+    coordinator._pending_time_limit_states = {}
+    coordinator._pending_lock_states = {}
+    coordinator._strict_cooldown = {}
+    coordinator._strict_attempts = {}
+    coordinator._ha_writes_running = {}
+    coordinator._ha_write_ended = {}
+    coordinator._ha_bonus_until = {}
+    coordinator.strict_mode_status = {}
+    coordinator._save_strict_intents = MagicMock()
+    coordinator._strict_intents = {}
+    coordinator._intents_for(CHILD)["policies"] = {"bedtime": True, "daily_limit": True, "school_time": False}
+    return coordinator
+
+
+def _child(override_id: str | None, bedtime_active: bool = True) -> dict:
+    return {
+        "child_id": CHILD,
+        "child_name": "Kid",
+        "devices": [{"id": DEVICE, "name": "Phone", "locked": False}],
+        "devices_time_data": {DEVICE: {
+            "bedtime_active": bedtime_active,
+            "daily_limit_enabled": True,
+            "daily_limit_remaining": 120,
+            "lock_override": 3 if override_id else None,
+            "lock_override_id": override_id,
+            "override_by": "42" if override_id else None,
+        }},
+        "daily_limit_enabled": True,
+        "bedtime_enabled": True,
+        "bedtime_enabled_today": True,
+        "school_time_enabled": False,
+        "school_time_enabled_today": False,
+    }
+
+
+def _notifications(coordinator) -> list[dict]:
+    return [c.args[2] for c in coordinator.hass.services.async_call.await_args_list]
+
+
+async def test_every_unlock_of_the_night_is_countered(monkeypatch) -> None:
+    clock = [1_000_000.0]
+    monkeypatch.setattr(coordinator_module.time, "time", lambda: clock[0])
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
+    coordinator = _coordinator()
+
+    async def poll(override_id: str | None, seconds: float = 100, bedtime_active: bool = True) -> None:
+        clock[0] += seconds
+        coordinator._pending_lock_states.clear()  # the 5 s optimistic state is long gone
+        await coordinator._async_enforce_strict_mode({"children_data": [_child(override_id, bedtime_active)]})
+
+    # A new unlock after each correction: deleted every time, more than 3 times
+    for override_id in ("A", "B", "C", "D", "E"):
+        await poll(override_id)
+    deleted = [c.kwargs["override_id"] for c in coordinator.client.async_cancel_time_bonus.await_args_list]
+    assert deleted == ["A", "B", "C", "D", "E"]
+    coordinator.client.async_control_device.assert_not_awaited()
+    # Deleted, not locked: no strict mode lock to lift in the morning
+    assert coordinator._intents_for(CHILD)["devices"] == {}
+
+    # One notification per device and day, updated from the 2nd unlock on
+    notes = _notifications(coordinator)
+    assert len(notes) == 4
+    assert {n["notification_id"] for n in notes} == {f"familylink_lock_bypassed_{CHILD}_{DEVICE}_2026-12-05"}
+    assert "Unlocked 5 times" in notes[-1]["message"]
+    assert "00:35" in notes[-1]["message"] and "created by Kid" in notes[-1]["message"]
+    assert "Phone" in notes[-1]["message"]
+
+    # The same unlock survives its delete: locked instead, never given up
+    await poll("E")
+    await poll("E")
+    assert coordinator.client.async_control_device.await_count == 2
+    assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: DEVICE_INTENT_AUTO_LOCK}
+    assert "keeps countering" in _notifications(coordinator)[-1]["message"]
+    events = [c.args[1] for c in coordinator.hass.bus.async_fire.call_args_list]
+    assert not any(e["last_try"] for e in events)
+    # Slower pace, but still countered
+    await poll("E", seconds=100)
+    assert coordinator.client.async_control_device.await_count == 2
+    for _ in range(3):
+        await poll("E", seconds=300)
+    assert coordinator.client.async_control_device.await_count == 5
+
+    # Morning: the lock strict mode placed is lifted
+    plan = plan_strict_actions(
+        _child(None, bedtime_active=False), set(STRICT_RULES), frozenset(),
+        coordinator._intents_for(CHILD), today=6,
+    )
+    assert [a["action"] for a in plan] == [ACTION_UNLOCK_DEVICE]
+
+
+async def test_after_a_night_of_deletes_nothing_is_unlocked_in_the_morning(monkeypatch) -> None:
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
+    coordinator = _coordinator()
+    # A strict mode lock placed earlier, replaced by the unlock override now deleted
+    coordinator._intents_for(CHILD)["devices"][DEVICE] = DEVICE_INTENT_AUTO_LOCK
+    await coordinator._async_enforce_strict_mode({"children_data": [_child("A")]})
+    coordinator.client.async_cancel_time_bonus.assert_awaited_once()
+    assert coordinator._intents_for(CHILD)["devices"] == {}
+    plan = plan_strict_actions(
+        _child(None, bedtime_active=False), set(STRICT_RULES), frozenset(),
+        coordinator._intents_for(CHILD), today=6,
+    )
+    assert plan == []
+
+
+async def test_a_failed_delete_locks_the_device(monkeypatch) -> None:
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
+    coordinator = _coordinator()
+    coordinator.client.async_cancel_time_bonus = AsyncMock(return_value=False)
+    await coordinator._async_enforce_strict_mode({"children_data": [_child("A")]})
+    coordinator.client.async_control_device.assert_awaited_once()
+    assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: DEVICE_INTENT_AUTO_LOCK}

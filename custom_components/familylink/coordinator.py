@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -30,6 +31,7 @@ from .const import (
 	STRICT_MODE_BONUS_GRACE,
 	STRICT_MODE_COOLDOWN,
 	STRICT_MODE_MAX_ATTEMPTS,
+	STRICT_MODE_SLOW_COOLDOWN,
 	CONF_ENABLE_LOCATION_TRACKING,
 	CONF_UPDATE_INTERVAL,
 	DEFAULT_UPDATE_INTERVAL,
@@ -111,6 +113,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 	_fail_logged: dict[str, float] | None = None  # failed read -> when it was last warned about
 	_last_known_data: dict[str, Any] | None = None  # set in __init__, here for coordinators built bare
 	_last_known_at: datetime | None = None
+	# Unlock overrides countered, "child:device:date" -> {override_id: "HH:MM"} (lock bypass notification)
+	_strict_unlocks: dict[str, dict[str, str]] | None = None
 
 	def _fetch_failed(self, message: str, err: Exception) -> None:
 		"""Warn about a failed read at most every 15 minutes, then log it at debug.
@@ -1363,6 +1367,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				del self._strict_attempts[key]
 			today_key = dt_util.now().date().isoformat()
 			self._strict_cooldown = {k: t for k, t in self._strict_cooldown.items() if k.endswith(today_key)}
+			self._strict_unlocks = {k: v for k, v in (self._strict_unlocks or {}).items() if k.endswith(today_key)}
 			for action in actions:
 				await self._async_run_strict_action(child_data, action, planned)
 
@@ -1409,21 +1414,28 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 		key = _strict_key(action)
 		now = time.time()
-		if now - self._strict_cooldown.get(key, 0.0) < STRICT_MODE_COOLDOWN:
+		attempts = self._strict_attempts.get(key, 0)
+		# A bypass of an active restriction is never given up, only slowed down:
+		# given up after 3 tries, the phone stayed free until 3 am (2026-12-05)
+		hold = name == ACTION_LOCK_DEVICE and action.get("record") == DEVICE_INTENT_AUTO_LOCK
+		cooldown = STRICT_MODE_SLOW_COOLDOWN if hold and attempts >= STRICT_MODE_MAX_ATTEMPTS else STRICT_MODE_COOLDOWN
+		if now - self._strict_cooldown.get(key, 0.0) < cooldown:
 			_LOGGER.debug(f"Strict mode: {name} for {child_id}/{device_id} skipped, cooldown active")
 			return
 		# Google answers 200 to writes it does not apply: a correction still
 		# planned after a few tries is given up instead of looping all night
-		attempts = self._strict_attempts.get(key, 0)
-		if attempts >= STRICT_MODE_MAX_ATTEMPTS:
+		if attempts >= STRICT_MODE_MAX_ATTEMPTS and not hold:
 			_LOGGER.debug(f"Strict mode: {name} for {child_id}/{device_id} given up, no effect after {attempts} tries")
 			return
 		self._strict_attempts[key] = attempts + 1
-		last_try = attempts + 1 == STRICT_MODE_MAX_ATTEMPTS
-		if last_try:
+		last_try = attempts + 1 == STRICT_MODE_MAX_ATTEMPTS and not hold
+		slowed = attempts + 1 == STRICT_MODE_MAX_ATTEMPTS and hold
+		if last_try or slowed:
 			_LOGGER.warning(
 				f"Strict mode: {name} for child {child_data.get('child_name', child_id)} had no effect "
-				f"after {STRICT_MODE_MAX_ATTEMPTS} tries, given up until the state changes ({action.get('reason')})"
+				f"after {STRICT_MODE_MAX_ATTEMPTS} tries, "
+				+ (f"retried every {STRICT_MODE_SLOW_COOLDOWN // 60} min while the restriction lasts" if slowed else "given up until the state changes")
+				+ f" ({action.get('reason')})"
 			)
 		self._strict_cooldown[key] = now
 
@@ -1438,17 +1450,28 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 					override_id=action["override_id"], account_id=child_id
 				)
 			elif name in (ACTION_LOCK_DEVICE, ACTION_UNLOCK_DEVICE):
-				# Direct client call: async_control_device() requests a refresh,
-				# which must not run from inside the refresh in progress. The
-				# next poll picks the new state up; the pending state covers the UI.
-				google_action = DEVICE_LOCK_ACTION if name == ACTION_LOCK_DEVICE else DEVICE_UNLOCK_ACTION
-				success = await self.client.async_control_device(device_id, google_action, child_id)
-				if success:
-					self._pending_lock_states[device_id] = (name == ACTION_LOCK_DEVICE, time.time())
-					if action.get("clear_intent"):
+				# An unlock override is deleted first, the device falls back under
+				# Google's schedule. The same override still listed on a later try:
+				# Google ignored the delete (it answers 200 to writes it drops), lock
+				if action.get("override_id") and attempts == 0:
+					success = await self.client.async_cancel_time_bonus(
+						override_id=action["override_id"], account_id=child_id
+					)
+					if success and self._intents_for(child_id)["devices"].get(device_id) == DEVICE_INTENT_AUTO_LOCK:
+						# The override replaced the strict mode lock: none left to lift in the morning
 						self.clear_device_intent(child_id, device_id)
-					elif action.get("record"):
-						self.record_device_intent(child_id, device_id, action["record"])
+				if not success:
+					# Direct client call: async_control_device() requests a refresh,
+					# which must not run from inside the refresh in progress. The
+					# next poll picks the new state up; the pending state covers the UI.
+					google_action = DEVICE_LOCK_ACTION if name == ACTION_LOCK_DEVICE else DEVICE_UNLOCK_ACTION
+					success = await self.client.async_control_device(device_id, google_action, child_id)
+					if success:
+						self._pending_lock_states[device_id] = (name == ACTION_LOCK_DEVICE, time.time())
+						if action.get("clear_intent"):
+							self.clear_device_intent(child_id, device_id)
+						elif action.get("record"):
+							self.record_device_intent(child_id, device_id, action["record"])
 			elif name == ACTION_SET_BEDTIME:
 				start, end = action["start"], action["end"]
 				success = await self.client.async_set_bedtime(
@@ -1520,6 +1543,56 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# changes or the next day): a lock bypassed again and again ends here
 			"last_try": last_try,
 		})
+		if name == ACTION_LOCK_DEVICE and device_id:
+			key = f"{child_id}:{device_id}:{dt_util.now().date().isoformat()}"
+			if self._strict_unlocks is None:
+				self._strict_unlocks = {}
+			countered = self._strict_unlocks.setdefault(key, {})
+			if action.get("override_id"):
+				countered.setdefault(action["override_id"], dt_util.now().strftime("%H:%M"))
+			if len(countered) >= 2 or last_try or slowed:
+				await self._async_notify_lock_bypassed(child_data, device_id, device_name, created_by, countered, last_try, slowed)
+
+	async def _async_notify_lock_bypassed(
+		self, child_data: dict[str, Any], device_id: str, device_name: str | None,
+		created_by: str | None, countered: dict[str, str], last_try: bool, slowed: bool = False,
+	) -> None:
+		"""Tell the parent the lock does not hold: one notification per child, device and day, updated."""
+		child_id = child_data.get("child_id")
+
+		def _plain(text: Any) -> str:
+			# Names come from Google (a device can be renamed): no markdown, no link
+			return re.sub(r"[\\`*_\[\]()<>#|!~]", "", str(text))
+
+		lines = [f"**{_plain(device_name or device_id)}** ({_plain(child_data.get('child_name') or child_id)}): the lock does not hold."]
+		if countered:
+			lines.append(
+				f"Unlocked {len(countered)} times today, strict mode countered each unlock. "
+				f"Last one at {list(countered.values())[-1]}"
+				+ (f", created by {_plain(created_by)}." if created_by else ".")
+			)
+		if last_try:
+			lines.append(
+				f"Strict mode gave up after {STRICT_MODE_MAX_ATTEMPTS} tries: "
+				"the device may stay unlocked until the state changes."
+			)
+		if slowed:
+			lines.append(
+				f"The unlock resists {STRICT_MODE_MAX_ATTEMPTS} tries: strict mode keeps countering it "
+				f"every {STRICT_MODE_SLOW_COOLDOWN // 60} min until the restriction ends."
+			)
+		try:
+			await self.hass.services.async_call(
+				"persistent_notification",
+				"create",
+				{
+					"title": "Google Family Link - Lock bypassed",
+					"message": "\n\n".join(lines),
+					"notification_id": f"familylink_lock_bypassed_{child_id}_{device_id}_{dt_util.now().date().isoformat()}",
+				},
+			)
+		except Exception as err:
+			_LOGGER.warning(f"Strict mode: lock bypass notification failed: {err}")
 
 	def _member_name(self, user_id: str | None) -> str | None:
 		"""Family member's display name for a Google user id, the id when unknown."""
