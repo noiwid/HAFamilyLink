@@ -58,7 +58,7 @@ from .devices import child_of_device, devices_not_listed_yet, time_limit_device_
 from .permissions import async_register_guarded_service
 from .website_services import async_remove_website_services, async_setup_website_services
 from .exceptions import FamilyLinkException, NetworkError
-from .schedules import parse_time_string
+from .schedules import bedtime_start_from_ha, parse_time_string
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -854,7 +854,7 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 	async def handle_set_bedtime(call: ServiceCall) -> None:
 		"""Handle set_bedtime service call."""
 		_require_client()
-		start_time = call.data["start_time"]
+		start_time = bedtime_start_from_ha(call.data["start_time"])
 		end_time = call.data["end_time"]
 		day = call.data.get("day")  # Optional, defaults to today
 		scope = call.data.get("scope", "weekly")

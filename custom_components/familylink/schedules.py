@@ -20,8 +20,13 @@ where picking the wrong rule's id would corrupt the schedule).
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import logging
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .const import LOGGER_NAME
+
+_LOGGER = logging.getLogger(LOGGER_NAME)
 
 DAY_NAMES = {
 	1: "Monday",
@@ -97,6 +102,23 @@ def parse_time_string(value: str) -> list[int]:
 		raise ValueError(f"Invalid time: {value}. Expected HH:MM in 24-hour time")
 
 	return pair
+
+
+def bedtime_start_from_ha(value: str) -> str:
+	"""A bedtime start of 00:00 written from HA becomes 23:59 the same day.
+
+	Google's slot of day N starts on day N: 00:00 on Saturday covers the night
+	of Friday to Saturday, while a parent setting "Saturday, midnight" means
+	the night of Saturday to Sunday. Only for what HA writes: hours already at
+	Google, and strict mode putting them back, are sent as they are.
+	"""
+	try:
+		if parse_time_string(value) != [0, 0]:
+			return value
+	except ValueError:
+		return value  # left to async_set_bedtime, which rejects it
+	_LOGGER.info("bedtime start 00:00 written as 23:59 (midnight, end of the day)")
+	return "23:59"
 
 
 def day_code_for(day: int) -> str:
