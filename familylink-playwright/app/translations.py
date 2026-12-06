@@ -14,6 +14,7 @@ TRANSLATIONS = {
         "instruction_5": "Compl\u00e9tez la validation en deux \u00e9tapes si demand\u00e9",
         "instruction_6": "Attendez le message de succ\u00e8s",
         "instruction_7": "Retournez dans Home Assistant pour terminer la configuration",
+        "info_label": "Remarque :",
         "info_note": "Apr\u00e8s avoir cliqu\u00e9 sur le bouton, ouvrez le lien noVNC pour voir le navigateur et vous connecter \u00e0 Google.",
         "novnc_link_text": "Ouvrir noVNC (voir le navigateur)",
         "novnc_password_hint": "Mot de passe VNC : l'option vnc_password de l'add-on, ou le mot de passe généré au démarrage (voir le journal de l'add-on)",
@@ -46,6 +47,7 @@ TRANSLATIONS = {
         "instruction_5": "Complete two-factor authentication if prompted",
         "instruction_6": "Wait for the success message",
         "instruction_7": "Return to Home Assistant to complete the configuration",
+        "info_label": "Note:",
         "info_note": "After clicking the button, open the noVNC link to see the browser and sign in to Google.",
         "novnc_link_text": "Open noVNC (view browser)",
         "novnc_password_hint": "VNC password: the add-on's vnc_password option, or the password generated at start (see the add-on log)",
@@ -65,13 +67,46 @@ TRANSLATIONS = {
         "cookies_exist": "Cookies are already saved. You can configure the integration in Home Assistant.",
         "start_error": "Failed to start authentication",
     },
+    "pl": {
+        "html_lang": "pl",
+        "title": "Uwierzytelnianie Google Family Link",
+        "subtitle": "Logowanie do Google dla integracji z Home Assistantem",
+        "start_auth": "Rozpocznij logowanie",
+        "instructions_title": "Instrukcja",
+        "instruction_1": "Kliknij „Rozpocznij logowanie”.",
+        "instruction_2": "Dodatek uruchomi na serwerze okno przeglądarki ze stroną logowania Google.",
+        "instruction_3": "Kliknij link noVNC poniżej, aby otworzyć to okno. Jeśli noVNC poprosi o hasło, wpisz hasło VNC z konfiguracji lub z dziennika dodatku.",
+        "instruction_4": "Zaloguj się na konto Google rodzica.",
+        "instruction_5": "Jeśli Google poprosi o weryfikację dwuetapową, potwierdź logowanie.",
+        "instruction_6": "Poczekaj na potwierdzenie zapisania sesji.",
+        "instruction_7": "Wróć do Home Assistanta, aby dokończyć konfigurację integracji.",
+        "info_label": "Ważne.",
+        "info_note": "Po rozpoczęciu logowania otwórz noVNC, aby przejść do okna logowania Google.",
+        "novnc_link_text": "Otwórz noVNC (okno logowania Google)",
+        "novnc_password_hint": "Użyj hasła VNC z opcji vnc_password lub hasła wygenerowanego przy uruchomieniu dodatku. W dzienniku szukaj wpisu „VNC password for this start”.",
+        "novnc_password_custom_hint": "Użyj hasła VNC z opcji vnc_password lub hasła wygenerowanego przy uruchomieniu dodatku. W dzienniku szukaj wpisu „VNC password for this start”.",
+        "starting": "Uruchamianie przeglądarki…",
+        "waiting": "Oczekiwanie na zalogowanie…",
+        "auth_starting": "Rozpoczynanie logowania…",
+        "browser_open": "Okno logowania jest gotowe. Otwórz noVNC i zaloguj się do Google.",
+        "retry": "Spróbuj ponownie",
+        "auth_success": "Logowanie zakończone. Liczba zapisanych plików cookie wynosi {count}.\\n\\nMożesz teraz dokończyć konfigurację integracji w Home Assistancie.",
+        "auth_completed": "Logowanie zakończone",
+        "auth_timeout": "Upłynął czas na logowanie. Spróbuj ponownie.",
+        "retry_auth": "Ponów logowanie",
+        "start_failed": "Nie udało się rozpocząć logowania: ",
+        "auth_error": "Błąd logowania: ",
+        "unknown_error": "Nieznany błąd",
+        "cookies_exist": "Sesja Google jest już zapisana. Możesz skonfigurować integrację w Home Assistancie.",
+        "start_error": "Nie udało się rozpocząć logowania. Sprawdź dziennik dodatku i spróbuj ponownie.",
+    },
 }
 
 
 def get_translations(language: str) -> dict:
     """Get translations for the given language code.
 
-    Accepts full locale (fr-FR, en-US) or short code (fr, en).
+    Accepts a full locale (fr-FR, en-US, pl-PL) or a short code.
     Falls back to English if language is not supported.
     """
     short = language.split("-")[0].lower() if language else "en"

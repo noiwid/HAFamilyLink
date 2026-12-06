@@ -45,7 +45,7 @@ vnc_password: ""
 | `log_level` | list: `trace`, `debug`, `info`, `warning`, `error` | `info` | Logging level of the web service and startup scripts. |
 | `auth_timeout` | int, 60 to 600 | `300` | Seconds you have to finish the Google login before the session times out. |
 | `session_duration` | int, 3600 to 604800 | `86400` | Has no effect, kept for backward compatibility. Cookie lifetime is decided by Google. |
-| `language` | string | `""` | Browser locale and web UI language. Empty: the language of the browser that opens the web UI, fallback `en-US`. The web UI itself is translated in English and French; other locales fall back to English. |
+| `language` | string | `""` | Browser locale and web UI language. Empty: the language of the browser that opens the web UI, fallback `en-US`. The web UI has English, French, and Polish translations; other languages fall back to English. Set `pl-PL` to display the noVNC welcome message in Polish before a browser connects. |
 | `timezone` | string | `""` | Browser timezone. Empty: auto-detected from Home Assistant, fallback `Europe/Paris`. |
 | `vnc_password` | password | empty | noVNC password. Empty (or the old default `familylink`): a random password is generated at every start and printed in the add-on log. VNC authentication uses at most 8 characters: longer values are truncated to the first 8, with a warning in the log. |
 
