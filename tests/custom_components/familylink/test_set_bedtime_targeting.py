@@ -83,6 +83,16 @@ async def test_entity_id_resolves_the_child_from_its_device(hass, services) -> N
     )
 
 
+async def test_ui_time_selector_seconds_are_accepted(hass, services) -> None:
+    """The time selector of the action form sends HH:MM:SS (D-068)."""
+    await _call(hass, {"child_id": FIRST_CHILD_ID, "start_time": "21:00:00", "end_time": "07:00:00", "day": "5"})
+
+    services.client.async_set_bedtime.assert_awaited_once_with(
+        start_time="21:00", end_time="07:00", day=5, account_id=FIRST_CHILD_ID, scope="weekly"
+    )
+    services.record_bedtime_hours.assert_called_once_with(FIRST_CHILD_ID, 5, [21, 0], [7, 0])
+
+
 async def test_entity_without_a_child_is_refused(hass, services) -> None:
     """Another integration's entity names no child: no fallback to the first one."""
     hass.states.async_set("light.kitchen", "on")

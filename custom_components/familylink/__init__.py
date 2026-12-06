@@ -226,13 +226,18 @@ SCHEMA_SET_DAILY_LIMIT = vol.Schema({
 })
 
 SCHEMA_SET_BEDTIME = vol.Schema({
-	vol.Required("start_time"): vol.Match(r"^\d{1,2}:\d{2}$"),
-	vol.Required("end_time"): vol.Match(r"^\d{1,2}:\d{2}$"),
+	vol.Required("start_time"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
+	vol.Required("end_time"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
 	vol.Optional("day"): vol.All(vol.Coerce(int), vol.Range(min=1, max=7)),
 	vol.Optional("scope", default="weekly"): vol.In(["weekly", "today"]),
 	vol.Optional("entity_id"): cv.entity_id,
 	vol.Optional("child_id"): cv.string,
 })
+
+def _hhmm(value: Any) -> str:
+	"""The UI time selector sends HH:MM:SS; the API wants HH:MM."""
+	return ":".join(str(value).strip().split(":")[:2])
+
 
 SCHEMA_SET_SCHOOL_TIME = vol.Schema({
 	vol.Optional("start_time"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
@@ -854,8 +859,8 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 	async def handle_set_bedtime(call: ServiceCall) -> None:
 		"""Handle set_bedtime service call."""
 		_require_client()
-		start_time = bedtime_start_from_ha(call.data["start_time"])
-		end_time = call.data["end_time"]
+		start_time = bedtime_start_from_ha(_hhmm(call.data["start_time"]))
+		end_time = _hhmm(call.data["end_time"])
 		day = call.data.get("day")  # Optional, defaults to today
 		scope = call.data.get("scope", "weekly")
 		child_id = resolve_service_child(hass, coordinator.data, call)
@@ -890,10 +895,6 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 	async def handle_set_school_time(call: ServiceCall) -> None:
 		"""Handle set_school_time service call (school time start and finish)."""
 		_require_client()
-
-		def _hhmm(value: Any) -> str:
-			# The UI time selector sends HH:MM:SS; the API wants HH:MM.
-			return ":".join(str(value).strip().split(":")[:2])
 
 		start_time = _hhmm(call.data["start_time"]) if call.data.get("start_time") else None
 		end_time = _hhmm(call.data["end_time"]) if call.data.get("end_time") else None
