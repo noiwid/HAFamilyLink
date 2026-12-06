@@ -66,3 +66,14 @@ def test_active_bedtime_names_its_end(monkeypatch) -> None:
     sensor = _sensor({"bedtime_active": True, "bedtime_window": {"start_ms": _ms(start), "end_ms": _ms(end)}})
     monkeypatch.setattr(sensor_module.dt_util, "now", lambda: NOW)
     assert sensor.native_value == "Bedtime (ends tomorrow 07:00)"
+
+
+def test_polish_description_keeps_existing_state(monkeypatch) -> None:
+    bedtime = NOW.replace(hour=22, minute=0)
+    sensor = _sensor({"bedtime_window": {"start_ms": _ms(bedtime), "end_ms": _ms(bedtime + timedelta(hours=9))}})
+    sensor.coordinator.hass.config.language = "pl-PL"
+    monkeypatch.setattr(sensor_module.dt_util, "now", lambda: NOW)
+
+    assert sensor.native_value == "Bedtime at 22:00"
+    assert sensor.extra_state_attributes["restriction_description"] == "Pora snu o 22:00"
+    assert sensor.extra_state_attributes["restriction_type"] == "bedtime"

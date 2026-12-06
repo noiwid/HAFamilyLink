@@ -87,6 +87,8 @@ STR.es = {
 	f_chart: 'Gráfico por horas', f_days: 'Días', f_history: 'Historial por día debajo (segunda tarjeta)',
 };
 
+const polishUI = () => (document.documentElement.lang || navigator.language || '').toLowerCase().split('-')[0] === 'pl';
+
 const PLATFORMS = ['familylink', 'microsoft_family_safety'];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = (m) => { m = Math.round(m); const h = Math.floor(m / 60); return h ? `${h} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
@@ -506,8 +508,17 @@ if (!customElements.get('parental-screen-time-card')) {
 	customElements.define('parental-screen-time-history-card', HistoryCard);
 	window.customCards = window.customCards || [];
 	window.customCards.push(
-		{ type: 'parental-screen-time-card', name: 'Screen time today', description: 'Screen time of several devices added up, with limits, locks and an hourly chart (Family Link, Family Safety, any time sensor).', preview: true },
-		{ type: 'parental-screen-time-history-card', name: 'Screen time history', description: 'Screen time of the last days, several devices added up.', preview: true },
+		{
+			type: 'parental-screen-time-card',
+			get name() { return polishUI() ? 'Dzisiejszy czas ekranowy' : 'Screen time today'; },
+			get description() { return polishUI() ? 'Łączny czas ekranowy wielu urządzeń, limity, blokady i wykres godzinowy (Family Link, Family Safety lub czujnik czasu).' : 'Screen time of several devices added up, with limits, locks and an hourly chart (Family Link, Family Safety, any time sensor).'; },
+			preview: true,
+		}, {
+			type: 'parental-screen-time-history-card',
+			get name() { return polishUI() ? 'Historia czasu ekranowego' : 'Screen time history'; },
+			get description() { return polishUI() ? 'Łączny czas ekranowy wielu urządzeń z ostatnich dni.' : 'Screen time of the last days, several devices added up.'; },
+			preview: true,
+		},
 	);
 }
 })();

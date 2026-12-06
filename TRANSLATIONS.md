@@ -14,9 +14,13 @@ English.
   names were translated (built from its English name, e.g. `sensor.<child>_daily_screen_time`,
   `button.<device>_15min`), on a new install too and whatever the language. An entity
   already registered keeps its id. Only the displayed names change.
-- **Not translated:** the options of the web filter, allowed calls and Play apps rating
-  selects. Google returns them as English sentences or regional rating labels, and
-  hassfest only accepts slugs as state keys.
+- **Select values stay stable.** Polish display translations for the web filter,
+  allowed calls and Play apps rating use the raw values returned by Google. Keep these
+  display-only aliases in `translations/pl.json`. The English source files validated
+  by hassfest accept only slugs as state keys. Regional rating codes such as PEGI keep
+  their original labels.
+- The next-restriction sensor keeps its existing state for automations. Polish Home
+  Assistant also provides a localized `restriction_description` attribute.
 - Translation files are cached by Home Assistant: restart it after changing them.
 
 ## Adding or completing a language

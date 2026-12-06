@@ -237,6 +237,8 @@ STR.es = {
 	days: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
 };
 
+const polishUI = () => (document.documentElement.lang || navigator.language || '').toLowerCase().split('-')[0] === 'pl';
+
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = (m) => { m = Math.round(m); const h = Math.floor(m / 60); return h ? `${h} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
@@ -265,7 +267,7 @@ const firstWeekday = (hass) => {
 
 class FamilyLinkCard extends HTMLElement {
 	setConfig(config) {
-		if (!config || (!config.device && !config.entity && !config.entities)) throw new Error('familylink-card: choose the device (phone or tablet)');
+		if (!config || (!config.device && !config.entity && !config.entities)) throw new Error(polishUI() ? 'Family Link: wybierz telefon lub tablet.' : 'familylink-card: choose the device (phone or tablet)');
 		this._config = config;
 		this._tab = 'today';
 		this._seen = '';
@@ -1023,15 +1025,17 @@ class FamilyLinkCardEditor extends HTMLElement {
 
 	_render() {
 		if (!this._hass || !this._config) return;
-		const fr = (this._hass.language || '').startsWith('fr');
 		if (!this._form) {
 			this._form = document.createElement('ha-form');
-			this._form.computeLabel = (s) => ({
-				device: fr ? 'Téléphone ou tablette' : 'Phone or tablet', title: fr ? 'Titre' : 'Title',
-				compact: fr ? 'Compact (en-tête et bonus seulement)' : 'Compact (header and bonus only)', language: fr ? 'Langue' : 'Language',
-				bonus: fr ? 'Barre de bonus (+15 / +30 / +60 min)' : 'Bonus bar (+15 / +30 / +60 min)',
-				zoom: 'Zoom', height: fr ? 'Hauteur de la carte (px)' : 'Map height (px)',
-			}[s.name]);
+			this._form.computeLabel = ({ name }) => {
+				const language = (this._hass.language || 'en').slice(0, 2);
+				const labels = {
+					en: { device: 'Phone or tablet', title: 'Title', compact: 'Compact (header and bonus only)', language: 'Language', bonus: 'Bonus bar (+15 / +30 / +60 min)', zoom: 'Zoom', height: 'Map height (px)' },
+					fr: { device: 'Téléphone ou tablette', title: 'Titre', compact: 'Compact (en-tête et bonus seulement)', language: 'Langue', bonus: 'Barre de bonus (+15 / +30 / +60 min)', zoom: 'Zoom', height: 'Hauteur de la carte (px)' },
+					pl: { device: 'Telefon lub tablet', title: 'Tytuł', compact: 'Widok kompaktowy (nagłówek i dodatkowy czas)', language: 'Język', bonus: 'Pasek dodatkowego czasu (+15 / +30 / +60 min)', zoom: 'Powiększenie', height: 'Wysokość mapy (piksele)' },
+				};
+				return (labels[language] || labels.en)[name];
+			};
 			this._form.addEventListener('value-changed', (e) => {
 				const config = { ...e.detail.value };
 				if (config.device !== deviceOfEntity(this._hass, this._config.entity)) delete config.entity;  // the device now decides
@@ -1079,7 +1083,7 @@ LOC.es = { title: 'Ubicación', refresh: 'Actualizar la ubicación (consume bate
 
 class FamilyLinkLocationCard extends HTMLElement {
 	setConfig(config) {
-		if (!config || (!config.device && !config.entity)) throw new Error('familylink-location-card: choose the device (phone or tablet)');
+		if (!config || (!config.device && !config.entity)) throw new Error(polishUI() ? 'Lokalizacja Family Link: wybierz telefon lub tablet.' : 'familylink-location-card: choose the device (phone or tablet)');
 		this._config = config;
 		this._tracker = config.entity && config.entity.startsWith('device_tracker.') ? config.entity : null;
 		this._looked = false;  // the tracker is looked up once per config
@@ -1188,6 +1192,14 @@ if (!customElements.get('familylink-card')) {
 	customElements.define('familylink-card', FamilyLinkCard);
 	customElements.define('familylink-location-card', FamilyLinkLocationCard);
 	window.customCards = window.customCards || [];
-	window.customCards.push({ type: 'familylink-card', name: 'Family Link', description: 'A Family Link device: screen time, bonus, apps and their rules, weekly limits.', preview: true });
-	window.customCards.push({ type: 'familylink-location-card', name: 'Family Link location', description: "Where the child is, with a button to refresh the phone's position.", preview: true });
+	window.customCards.push({
+		type: 'familylink-card', name: 'Family Link',
+		get description() { return polishUI() ? 'Urządzenie Family Link: czas ekranowy, dodatkowy czas, reguły aplikacji i limity tygodniowe.' : 'A Family Link device: screen time, bonus, apps and their rules, weekly limits.'; },
+		preview: true,
+	}, {
+		type: 'familylink-location-card',
+		get name() { return polishUI() ? 'Lokalizacja Family Link' : 'Family Link location'; },
+		get description() { return polishUI() ? 'Lokalizacja dziecka z możliwością odświeżenia położenia telefonu.' : "Where the child is, with a button to refresh the phone's position."; },
+		preview: true,
+	});
 }

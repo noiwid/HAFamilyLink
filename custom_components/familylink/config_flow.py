@@ -42,6 +42,7 @@ from .const import (
 	INTEGRATION_NAME,
 	LOGGER_NAME,
 )
+from .devices import is_polish
 from .exceptions import AuthenticationError
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -318,12 +319,19 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 		# Add description about detected source
 		description_placeholders = {}
+		polish = is_polish(self.hass)
 		if self._detected_source in {"api", "managed_addon"}:
-			description_placeholders["auth_source"] = "Detected authentication server"
+			description_placeholders["auth_source"] = (
+				"Serwer uwierzytelniania" if polish else "Detected authentication server"
+			)
 		elif self._detected_source == "file":
-			description_placeholders["auth_source"] = "Local file (/share/familylink/)"
+			description_placeholders["auth_source"] = (
+				"Plik lokalny (/share/familylink/)" if polish else "Local file (/share/familylink/)"
+			)
 		else:
-			description_placeholders["auth_source"] = "Manual authentication server"
+			description_placeholders["auth_source"] = (
+				"Serwer uwierzytelniania podany ręcznie" if polish else "Manual authentication server"
+			)
 
 		return self.async_show_form(
 			step_id="configure",

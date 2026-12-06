@@ -506,7 +506,7 @@ def morning_window_from_yesterday(
 	return {"start_ms": _next_day_ms(window["start_ms"]), "end_ms": _next_day_ms(window["end_ms"])}, False
 
 
-def describe_time_at(target: datetime, now: datetime) -> str:
+def describe_time_at(target: datetime, now: datetime, *, polish: bool = False) -> str:
 	"""Fixed wording of a moment: "at 22:00" today, "tomorrow 07:00", "Mon 22:00" later.
 
 	A countdown changed the next-restriction state every minute and filled the
@@ -517,10 +517,15 @@ def describe_time_at(target: datetime, now: datetime) -> str:
 	clock = target.strftime("%H:%M")
 	# midnight tonight reads as "at 00:00", not as tomorrow
 	if days <= 0 or (days == 1 and clock == "00:00"):
-		return f"at {clock}"
+		return f"{'o' if polish else 'at'} {clock}"
 	if days == 1:
-		return f"tomorrow {clock}"
-	return f"{('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[target.weekday()]} {clock}"
+		return f"{'jutro o' if polish else 'tomorrow'} {clock}"
+	weekdays = (
+		("pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz.")
+		if polish
+		else ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+	)
+	return f"{weekdays[target.weekday()]} {'o ' if polish else ''}{clock}"
 
 
 def next_scheduled_window(

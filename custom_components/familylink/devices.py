@@ -114,6 +114,21 @@ def async_prune_entities(
 			registry.async_remove(entity_id)
 
 
+def is_polish(hass: HomeAssistant) -> bool:
+	"""Whether Home Assistant uses Polish for server-generated labels."""
+	return hass.config.language.lower().replace("_", "-").split("-", 1)[0] == "pl"
+
+
+def account_model(hass: HomeAssistant) -> str:
+	"""Return the label for a supervised account."""
+	return "Konto Family Link" if is_polish(hass) else "Family Link Account"
+
+
+def device_model(hass: HomeAssistant) -> str:
+	"""Return the generic label when no hardware model is available."""
+	return "Urządzenie Family Link" if is_polish(hass) else "Family Link Device"
+
+
 def ensure_child_device(hass: HomeAssistant, coordinator: Any, entry_id: str, child_id: str, child_name: str) -> str:
 	"""Create the child's hub device if needed, remember and return its registry id."""
 	device = dr.async_get(hass).async_get_or_create(
@@ -121,7 +136,7 @@ def ensure_child_device(hass: HomeAssistant, coordinator: Any, entry_id: str, ch
 		identifiers={(DOMAIN, child_id)},
 		name=f"{child_name} (Family Link)",
 		manufacturer="Google",
-		model="Family Link Account",
+		model=account_model(hass),
 	)
 	coordinator.child_device_ids[child_id] = device.id
 	return device.id
