@@ -90,7 +90,7 @@ Both `linux/amd64` and `linux/arm64` are supported; Docker pulls the right image
 | `AUTH_TIMEOUT` | `300` | Seconds you have to finish the Google login before the session times out |
 | `SESSION_DURATION` | `86400` | No effect, kept for backward compatibility (cookie lifetime is decided by Google) |
 | `VNC_PASSWORD` | unset | Password for the noVNC web interface. Unset, empty or the old default `familylink`: a random password is generated at every start and printed in the container log. VNC authentication uses at most 8 characters: longer values are truncated to the first 8, with a warning in the log. The password is always required (image 1.9.2 or later; 1.9.0 and 1.9.1 printed it without enforcing it) |
-| `LANGUAGE` | `en-US` | Browser locale for the Google login pages |
+| `LANGUAGE` | empty | Browser locale for the Google login pages (e.g. `fr-FR`); empty: the language of the browser that opens the web UI |
 | `TIMEZONE` | `Europe/Paris` | Container and browser timezone |
 | `API_KEY` | unset | Key protecting `GET /api/cookies`. When unset, a key is generated once, kept in `./data/api_key` and printed in the container log at every start (image 1.9.5 or later; earlier images left the endpoint open). See [API key](#api-key-securing-the-cookie-endpoint) |
 | `FAMILYLINK_VNC_BACKEND` | `auto` | Display backend (image v1.8.0+): `auto` (TigerVNC, with automatic fallback to Xvfb + x11vnc), `tigervnc`, or `x11vnc` |

@@ -178,3 +178,30 @@ def test_a_page_from_another_site_cannot_start_a_login(standalone_app):
     # The add-on's own page (same host and port) gets past the check
     own = client.get("/api/auth/status/unknown", headers={"Origin": "http://testserver", "Host": "testserver"})
     assert own.status_code != 403
+
+
+def test_language_follows_the_browser_that_opens_the_web_ui(standalone_app, monkeypatch):
+    """#281: no Home Assistant API call; the visitor's browser gives the language."""
+    main, client, _share = standalone_app
+    french = {"Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8"}
+    assert '<html lang="fr">' in client.get("/", headers=french).text
+    assert '<html lang="en">' in client.get("/", headers={"Accept-Language": "*"}).text
+
+    main.browser_manager = MagicMock()
+    main.browser_manager.start_auth_session = AsyncMock(return_value="s1")
+    assert client.post("/api/auth/start", headers=french).status_code == 200
+    main.browser_manager.start_auth_session.assert_awaited_once_with(language="fr-FR")
+
+    # The language option wins over the browser
+    monkeypatch.setattr(main.config, "language", "de-DE")
+    main.browser_manager.start_auth_session.reset_mock()
+    client.post("/api/auth/start", headers=french)
+    main.browser_manager.start_auth_session.assert_awaited_once_with(language="de-DE")
+
+
+def test_empty_language_option_means_the_browser(monkeypatch):
+    for value in ("", "null", "  "):
+        monkeypatch.setenv("LANGUAGE", value)
+        assert addon_config.get_config().language == ""
+    monkeypatch.setenv("LANGUAGE", "de_DE")
+    assert addon_config.get_config().language == "de-DE"

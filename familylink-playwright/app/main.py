@@ -15,7 +15,7 @@ import uvicorn
 
 from app.auth.browser import BrowserAuthManager
 from app.storage.file_storage import SharedStorage
-from app.config import get_config
+from app.config import get_config, normalize_language
 from app.translations import get_translations
 
 # Configure logging
@@ -129,6 +129,14 @@ def _verify_api_key(request: Request):
     _check_key(request, _API_KEY)
 
 
+def _request_language(request: Request) -> str:
+    """The language option, else the first language the visitor's browser asks for."""
+    if config.language:
+        return config.language
+    first = request.headers.get("accept-language", "").split(",", 1)[0].split(";", 1)[0]
+    return normalize_language(first)
+
+
 def _verify_cookie_api_key(request: Request):
     """Protect the cookie endpoints, in every mode."""
     _check_key(request, _COOKIE_API_KEY)
@@ -167,9 +175,9 @@ async def shutdown_event():
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index():
+async def index(request: Request):
     """Serve the main authentication interface."""
-    t = get_translations(config.language)
+    t = get_translations(_request_language(request))
     # This page is reachable without authentication, so it never carries the
     # VNC password, not even a default one: the browser view behind noVNC
     # shows a live Google session. The password is the vnc_password option,
@@ -524,12 +532,12 @@ async def health_check():
 
 
 @app.post("/api/auth/start")
-async def start_authentication(_: None = Depends(_verify_api_key)):
+async def start_authentication(request: Request, _: None = Depends(_verify_api_key)):
     """Start browser authentication flow."""
     if browser_manager is None:
         raise HTTPException(status_code=503, detail="Service not ready")
     try:
-        session_id = await browser_manager.start_auth_session()
+        session_id = await browser_manager.start_auth_session(language=_request_language(request))
         _LOGGER.info(f"Started auth session: {session_id}")
         return {
             "session_id": session_id,

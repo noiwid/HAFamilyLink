@@ -35,15 +35,15 @@ class BrowserAuthManager:
             _LOGGER.error(f"Failed to initialize Playwright: {e}")
             raise
 
-    async def start_auth_session(self) -> str:
-        """Start a new authentication session."""
+    async def start_auth_session(self, language: Optional[str] = None) -> str:
+        """Start a new authentication session, its browser in ``language`` when given."""
         # One start at a time: several seconds of awaits separate the
         # single-session check from the session being recorded, so parallel
         # requests would each pass the check and launch a Chromium.
         async with self._start_lock:
-            return await self._start_auth_session()
+            return await self._start_auth_session(language)
 
-    async def _start_auth_session(self) -> str:
+    async def _start_auth_session(self, language: Optional[str] = None) -> str:
         # Prune old completed sessions (prevent memory leak)
         self._prune_old_sessions()
 
@@ -112,7 +112,7 @@ class BrowserAuthManager:
             context = await browser.new_context(
                 user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                 viewport={'width': 1280, 'height': 800},
-                locale=self._language,
+                locale=language or self._language or "en-US",
                 timezone_id=self._timezone
             )
 

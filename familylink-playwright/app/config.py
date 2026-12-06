@@ -18,7 +18,9 @@ class Config(BaseModel):
     share_dir: str = "/share/familylink"
 
     # Browser settings
-    language: str = "en-US"  # Browser locale (e.g., fr-FR, en-GB, de-DE)
+    # Browser locale (e.g., fr-FR, en-GB, de-DE); empty: the language of the
+    # browser that opens the web UI
+    language: str = ""
     timezone: str = "Europe/Paris"  # Browser timezone (e.g., America/New_York)
     vnc_password: str = ""  # VNC password (mirrors add-on option; empty = generated at start)
 
@@ -56,7 +58,7 @@ def get_config() -> Config:
         log_level=os.getenv("LOG_LEVEL", "info"),
         auth_timeout=_safe_int(os.getenv("AUTH_TIMEOUT", "300"), 300),
         session_duration=_safe_int(os.getenv("SESSION_DURATION", "86400"), 86400),
-        language=normalize_language(os.getenv("LANGUAGE", "en-US")),
+        language=normalize_language(os.getenv("LANGUAGE")) if os.getenv("LANGUAGE", "").strip() not in ("", "null") else "",
         timezone=os.getenv("TIMEZONE", "Europe/Paris"),
         vnc_password=os.getenv("VNC_PASSWORD", ""),
     )

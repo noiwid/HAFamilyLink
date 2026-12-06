@@ -2,6 +2,11 @@
 
 All notable changes to the Google Family Link Auth Add-on will be documented in this file.
 
+## [1.9.7] - 2026-12-06
+
+### Fixed
+- **No more "Not permitted API access" warning in the Supervisor log (#281).** At start, the add-on asked Home Assistant for its language through an API it was never allowed to use: the call was always refused, logged by the Supervisor, and the language fell back to `en-US`. With `language` left empty, the web UI and the sign-in browser now follow the language of the browser that opens the web UI, so a French browser gets the French page and a French Google sign-in. No Home Assistant API access is asked for. A `language` you set still wins. Reported by @patcrutzen-maker.
+
 ## [1.9.6] - 2026-11-13
 
 ### Security

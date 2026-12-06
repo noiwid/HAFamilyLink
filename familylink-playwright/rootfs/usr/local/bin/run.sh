@@ -12,27 +12,10 @@ SESSION_DURATION=$(bashio::config 'session_duration' '86400')
 LANGUAGE=$(bashio::config 'language' '')
 TIMEZONE=$(bashio::config 'timezone' '')
 
-# Auto-detect from Home Assistant if not manually configured
-if [ -z "${LANGUAGE}" ] || [ "${LANGUAGE}" == "null" ]; then
-    bashio::log.info "Language not configured, auto-detecting from Home Assistant..."
-    HA_LANGUAGE=$(bashio::api.supervisor GET /core/api/config false '$.language' 2>/dev/null) || HA_LANGUAGE=""
-    if [ -n "${HA_LANGUAGE}" ] && [ "${HA_LANGUAGE}" != "null" ]; then
-        # Map HA short language code to full locale
-        case "${HA_LANGUAGE}" in
-            fr) LANGUAGE="fr-FR" ;;
-            en) LANGUAGE="en-US" ;;
-            de) LANGUAGE="de-DE" ;;
-            es) LANGUAGE="es-ES" ;;
-            it) LANGUAGE="it-IT" ;;
-            nl) LANGUAGE="nl-NL" ;;
-            pt) LANGUAGE="pt-PT" ;;
-            *) LANGUAGE="${HA_LANGUAGE}" ;;
-        esac
-        bashio::log.info "Auto-detected language from HA: ${LANGUAGE}"
-    else
-        LANGUAGE="en-US"
-        bashio::log.warning "Could not auto-detect language, defaulting to en-US"
-    fi
+# Empty language: the web UI and the sign-in browser follow the language of
+# the browser that opens the web UI (no Home Assistant API access needed)
+if [ "${LANGUAGE}" == "null" ]; then
+    LANGUAGE=""
 fi
 
 if [ -z "${TIMEZONE}" ] || [ "${TIMEZONE}" == "null" ]; then
@@ -61,7 +44,7 @@ bashio::log.info "Configuration loaded:"
 bashio::log.info "  - Log Level: ${LOG_LEVEL}"
 bashio::log.info "  - Auth Timeout: ${AUTH_TIMEOUT}s"
 bashio::log.info "  - Session Duration: ${SESSION_DURATION}s"
-bashio::log.info "  - Language: ${LANGUAGE}"
+bashio::log.info "  - Language: ${LANGUAGE:-from the browser that opens the web UI}"
 bashio::log.info "  - Timezone: ${TIMEZONE}"
 
 # Ensure shared directory exists
