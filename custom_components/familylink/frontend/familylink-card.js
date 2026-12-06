@@ -893,7 +893,9 @@ class FamilyLinkDialog extends HTMLElement {
 	}
 
 	_step(st, dir) {
-		const v = this._state[st.key] + dir * st.step;
+		// an hour off the grid (a 00:00 start saved as 23:59) steps back onto it: 23:59 gives 00:00 or 23:45
+		const cur = this._state[st.key], off = st.wrap ? cur % st.step : 0;
+		const v = off ? cur - off + (dir > 0 ? st.step : 0) : cur + dir * st.step;
 		this._state[st.key] = st.wrap ? (v + st.wrap) % st.wrap : Math.min(st.max, Math.max(st.min, v));
 	}
 
