@@ -25,7 +25,7 @@ from .const import DOMAIN, LOGGER_NAME
 from .permissions import async_check_entity_action
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .devices import ensure_child_device
-from .schedules import DAY_NAMES
+from .schedules import DAY_NAMES, bedtime_start_from_ha, parse_time_string
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -153,6 +153,8 @@ class FamilyLinkBedtimeTime(CoordinatorEntity, TimeEntity):
 		if start is None or end is None:
 			raise HomeAssistantError(f"Cannot set the {DAY_NAMES[self._day]} bedtime of {self._child_name}: the other bound is unknown")
 		start_text, end_text = start.strftime("%H:%M"), end.strftime("%H:%M")
+		if self._bound == BOUND_START:  # only the start being written; one already at Google stays
+			start_text = bedtime_start_from_ha(start_text)
 		_LOGGER.info(f"Setting the {DAY_NAMES[self._day]} bedtime of {self._child_name} to {start_text}-{end_text}")
 		# Strict mode leaves the hours alone while they are written (they are
 		# the reference only once Google took them)
@@ -163,7 +165,7 @@ class FamilyLinkBedtimeTime(CoordinatorEntity, TimeEntity):
 			if success:
 				# The hours chosen in Home Assistant are the reference for strict mode
 				self.coordinator.record_bedtime_hours(
-					self._child_id, self._day, [start.hour, start.minute], [end.hour, end.minute]
+					self._child_id, self._day, parse_time_string(start_text), [end.hour, end.minute]
 				)
 		await self.coordinator.async_request_refresh()
 		if not success:
