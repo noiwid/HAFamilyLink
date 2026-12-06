@@ -726,7 +726,7 @@ class FamilyLinkCard extends HTMLElement {
 			now.only = true; now.weekly = now.limit; now.limit = device;
 			fields.push({ key: 'only', toggle: true, icon: 'mdi:calendar-today', title: t('today_only'), sub: t('today_only_sub').replace('{d}', t('days')[Number(day) - 1].toLowerCase()) });
 		}
-		if (!isNaN(now.start)) fields.push({ icon: 'mdi:clock-start', title: t('bed_from'), sub: (st) => t(st.start === 0 ? 'bed_midnight' : 'steps'), stepper: { key: 'start', step: 15, wrap: 1440, fmt: clock } });
+		if (!isNaN(now.start)) fields.push({ icon: 'mdi:clock-start', title: t('bed_from'), sub: (st) => t(st.start === 0 || st.start === 1439 ? 'bed_midnight' : 'steps'), stepper: { key: 'start', step: 15, wrap: 1440, fmt: clock } });
 		if (!isNaN(now.end)) fields.push({ icon: 'mdi:clock-end', title: t('bed_to'), sub: t('steps'), stepper: { key: 'end', step: 15, wrap: 1440, fmt: clock } });
 		// a weekday without school time has these entities unavailable: no field, school time is switched on in Family Link
 		if (!isNaN(now.sstart)) fields.push({ icon: 'mdi:school', title: t('school_from'), sub: t('steps'), stepper: { key: 'sstart', step: 15, wrap: 1440, fmt: clock } });

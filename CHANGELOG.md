@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Changed
-- **A bedtime start of 00:00 now means midnight at the end of that day.** Google's bedtime of a day starts on that day, so 00:00 on Saturday covered the night of Friday to Saturday; a start of 00:00 set from Home Assistant (time entity, `set_bedtime` action, card) is now saved as 23:59 the same day, so "Saturday, midnight" covers the night of Saturday to Sunday. An end of 00:00, school time and the hours already set in Family Link are unchanged.
+- **A bedtime start of 00:00 now means midnight at the end of that day.** Google's bedtime of a day starts on that day, so 00:00 on Saturday covered the night of Friday to Saturday; a start of 00:00 set from Home Assistant (time entity, `set_bedtime` action in both scopes, card) is now saved as 23:59 the same day, so "Saturday, midnight" covers the night of Saturday to Sunday. An end of 00:00, school time and the hours already set in Family Link are unchanged.
 
 ### Fixed
 - **Strict mode no longer lets bedtime go after 3 unlocks.** An unlock from the Family Link app during bedtime, school time or a reached daily limit is now deleted, so the device falls back under Google's schedule with no lock to lift in the morning; the device is locked only when the delete fails. Each new unlock is a new correction, and one that resists is retried every 5 minutes instead of being given up. From the 2nd unlock of the day on a device, a persistent notification names the device, the number of unlocks, the time of the last one and the account that made it.
