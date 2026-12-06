@@ -154,6 +154,8 @@ class FamilyLinkClient:
 		self.request_timeout: int = DEFAULT_TIMEOUT  # seconds, the Timeout option (set by the coordinator)
 		self._cookies: list[dict[str, Any]] | None = None
 		self._account_id: str | None = None  # Cached supervised child ID
+		# Lock and unlock override records already logged (one log line each)
+		self._logged_overrides: set[str] = set()
 		# account_id -> (fetched_at, raw timeLimit response) for weekly slot ids
 		self._weekly_slot_cache: dict[str, tuple[float, Any]] = {}
 		# A lock from Home Assistant keeps the "always allowed" apps reachable
@@ -1570,6 +1572,15 @@ class FamilyLinkClient:
 							is_locked = action_code in (1, 7)
 							if action_code in (1, 3, 4, 7):
 								lock_override = action_code
+								# The record as Google sends it, once per override: which
+								# account its [8] names is checked against who clicked
+								override_id = device_data[0][0]
+								if isinstance(override_id, str) and override_id not in self._logged_overrides:
+									self._logged_overrides.add(override_id)
+									_LOGGER.info(
+										f"Lock override {action_code} on device {device_id}: "
+										f"{json.dumps(device_data[0][:12], default=str)[:400]}"
+									)
 						else:
 							is_locked = False
 						device_lock_states[device_id] = is_locked

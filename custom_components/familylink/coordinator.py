@@ -1530,12 +1530,14 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			(d.get("name") for d in child_data.get("devices") or [] if isinstance(d, dict) and d.get("id") == device_id),
 			None,
 		)
-		created_by = self._member_name(
-			((child_data.get("devices_time_data") or {}).get(device_id) or {}).get("override_by")
-		) if device_id and name in (ACTION_CANCEL_BONUS, ACTION_LOCK_DEVICE) else None
+		override_by = ((child_data.get("devices_time_data") or {}).get(device_id) or {}).get("override_by")
+		created_by = self._member_name(override_by) if device_id and name in (ACTION_CANCEL_BONUS, ACTION_LOCK_DEVICE) else None
 		status["last_created_by"] = created_by
 		if created_by:
-			_LOGGER.info(f"Strict mode: the override countered by {name} names {created_by} (unverified: not always who clicked)")
+			_LOGGER.info(
+				f"Strict mode: the override countered by {name} names {created_by} ({override_by}), "
+				"unverified: not always who clicked"
+			)
 		self.hass.bus.async_fire(EVENT_STRICT_MODE_ACTION, {
 			"child_id": child_id,
 			"child_name": child_data.get("child_name"),
