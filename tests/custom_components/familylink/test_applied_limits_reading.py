@@ -54,6 +54,7 @@ class _Response:
 
 def _client() -> FamilyLinkClient:
     client = FamilyLinkClient.__new__(FamilyLinkClient)
+    client._logged_overrides = set()
     client.is_authenticated = MagicMock(return_value=True)
     client._get_cookie_header = MagicMock(return_value="SID=x")
     session = MagicMock()
