@@ -158,3 +158,30 @@ async def test_names_from_google_carry_no_link(monkeypatch) -> None:
     await coordinator._async_notify_lock_bypassed(child, DEVICE, "Phone", None, {"A": "00:35", "B": "00:40"}, False)
     message = _notifications(coordinator)[0]["message"]
     assert "https:" not in message and "www." not in message and "](" not in message
+
+
+async def test_a_lock_decided_from_ha_is_never_given_up(monkeypatch) -> None:
+    """Locked from HA, unlocked again and again on Google's side: relocked, the override kept."""
+    clock = [1_000_000.0]
+    monkeypatch.setattr(coordinator_module.time, "time", lambda: clock[0])
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 15, 0))
+    coordinator = _coordinator()
+    coordinator._intents_for(CHILD)["devices"][DEVICE] = "lock"
+
+    async def poll(override_id: str, seconds: float) -> None:
+        clock[0] += seconds
+        coordinator._pending_lock_states.clear()
+        await coordinator._async_enforce_strict_mode({"children_data": [_child(override_id, bedtime_active=False)]})
+
+    for override_id in ("A", "B", "C", "D"):
+        await poll(override_id, 100)
+    assert coordinator.client.async_control_device.await_count == 4
+    coordinator.client.async_cancel_time_bonus.assert_not_awaited()
+    assert "Unlocked 4 times" in _notifications(coordinator)[-1]["message"]
+    # The same unlock resists: slower, never given up
+    for _ in range(3):
+        await poll("D", 100)
+    assert coordinator.client.async_control_device.await_count == 6
+    await poll("D", 300)
+    assert coordinator.client.async_control_device.await_count == 7
+    assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: "lock"}

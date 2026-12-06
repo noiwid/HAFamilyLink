@@ -170,7 +170,12 @@ def _plan_device_lock(
 
 	if intent == "lock":
 		if not locked and not ha_bonus:
-			return [_action(ACTION_LOCK_DEVICE, "unlocked on Google's side while locked from Home Assistant")]
+			# The parent's lock is put back, the override kept: unlock_id only
+			# makes each new unlock a new correction, never given up
+			return [_action(
+				ACTION_LOCK_DEVICE, "unlocked on Google's side while locked from Home Assistant",
+				**({"unlock_id": unlock_id["override_id"]} if unlock_id else {}),
+			)]
 		return []
 
 	if intent == "unlock":

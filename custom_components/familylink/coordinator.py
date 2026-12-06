@@ -103,7 +103,8 @@ def _strict_key(action: dict[str, Any]) -> str:
 	# use up the tries meant for a write Google ignores
 	return (
 		f"{action['child_id']}:{action['action']}:{action.get('device_id') or ''}:"
-		f"{action.get('day') or ''}:{action.get('override_id') or ''}:{dt_util.now().date().isoformat()}"
+		f"{action.get('day') or ''}:{action.get('override_id') or action.get('unlock_id') or ''}:"
+		f"{dt_util.now().date().isoformat()}"
 	)
 
 
@@ -1417,7 +1418,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		attempts = self._strict_attempts.get(key, 0)
 		# A bypass of an active restriction is never given up, only slowed down:
 		# given up after 3 tries, the phone stayed free until 3 am (2026-12-05)
-		hold = name == ACTION_LOCK_DEVICE and action.get("record") == DEVICE_INTENT_AUTO_LOCK
+		hold = name == ACTION_LOCK_DEVICE and (
+			action.get("record") == DEVICE_INTENT_AUTO_LOCK or bool(action.get("unlock_id"))
+		)
 		cooldown = STRICT_MODE_SLOW_COOLDOWN if hold and attempts >= STRICT_MODE_MAX_ATTEMPTS else STRICT_MODE_COOLDOWN
 		if now - self._strict_cooldown.get(key, 0.0) < cooldown:
 			_LOGGER.debug(f"Strict mode: {name} for {child_id}/{device_id} skipped, cooldown active")
@@ -1551,8 +1554,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			if self._strict_unlocks is None:
 				self._strict_unlocks = {}
 			countered = self._strict_unlocks.setdefault(key, {})
-			if action.get("override_id"):
-				countered.setdefault(action["override_id"], dt_util.now().strftime("%H:%M"))
+			unlock = action.get("override_id") or action.get("unlock_id")
+			if unlock:
+				countered.setdefault(unlock, dt_util.now().strftime("%H:%M"))
 			if len(countered) >= 2 or last_try or slowed:
 				await self._async_notify_lock_bypassed(child_data, device_id, device_name, created_by, countered, last_try, slowed)
 
