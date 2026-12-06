@@ -1041,6 +1041,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			return
 		entry = self._intents_for(child_id)
 		entry["devices"][device_id] = action
+		# When: an unlock decided before a restriction started does not cover it
+		entry.setdefault("device_at", {})[device_id] = time.time()
 		# Recorded today: no longer a lock carried over from yesterday
 		if device_id in (entry.get("carried") or []):
 			entry["carried"].remove(device_id)

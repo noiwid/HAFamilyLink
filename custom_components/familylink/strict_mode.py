@@ -140,8 +140,12 @@ def _plan_device_lock(
 	time_data: dict[str, Any],
 	intent: str | None,
 	ha_bonus: bool = False,
+	decided_at: float | None = None,
 ) -> list[dict[str, Any]]:
 	"""The device lock follows Home Assistant (rule ``lock``).
+
+	``decided_at``: when ``intent`` was decided (epoch seconds), None when
+	unknown (stored before it was recorded), read as before the restriction.
 
 	``intent`` is today's HA decision for the device: "lock", "unlock",
 	"auto_lock" (a lock strict mode placed itself to counter a bypass) or
@@ -181,7 +185,14 @@ def _plan_device_lock(
 	if intent == "unlock":
 		if locked:
 			return [_action(ACTION_UNLOCK_DEVICE, "locked on Google's side while unlocked from Home Assistant")]
-		return []
+		# Only an unlock from HA during the restriction gives time: one from the
+		# morning left bedtime open to every unlock until midnight (2026-12-03)
+		window = time_data.get({"bedtime": "bedtime_window", "school time": "schooltime_window"}.get(active or "", "")) or {}
+		start_ms = window.get("start_ms") if isinstance(window, dict) else None
+		if not (isinstance(start_ms, int) and (decided_at is None or decided_at * 1000 < start_ms)):
+			# shortcut: a reached daily limit has no known start, an HA unlock is kept then
+			return []
+		intent = None
 
 	if intent == DEVICE_INTENT_AUTO_LOCK:
 		if active is None:
@@ -260,6 +271,7 @@ def plan_strict_actions(
 			actions.extend(_plan_device_lock(
 				child_id, device, time_data, device_intents.get(device_id),
 				ha_bonus=device_id in ha_bonus_devices,
+				decided_at=(intents.get("device_at") or {}).get(device_id),
 			))
 		elif (
 			STRICT_RULE_LOCK in rules

@@ -160,6 +160,33 @@ async def test_names_from_google_carry_no_link(monkeypatch) -> None:
     assert "https:" not in message and "www." not in message and "](" not in message
 
 
+def test_an_unlock_from_ha_before_bedtime_does_not_cover_it(monkeypatch) -> None:
+    """2026-12-03: an automation unlocked both devices at 08:09, every bedtime unlock was then left alone."""
+    def at(hour: int, minute: int) -> float:
+        return datetime(2026, 12, 5, hour, minute).timestamp()
+
+    coordinator = _coordinator()
+    monkeypatch.setattr(coordinator_module.time, "time", lambda: at(8, 9))
+    coordinator.record_device_intent(CHILD, DEVICE, "unlock")
+    intents = coordinator._intents_for(CHILD)
+    child = _child("A")
+    child["devices_time_data"][DEVICE]["bedtime_window"] = {
+        "start_ms": int(at(22, 30) * 1000), "end_ms": int(at(23, 59) * 1000),
+    }
+
+    def plan() -> list[dict]:
+        return plan_strict_actions(child, set(STRICT_RULES), frozenset(), intents, today=6)
+
+    # Unlock override at 22:40, decision of 08:09: deleted
+    assert [(a["action"], a.get("override_id")) for a in plan()] == [("lock_device", "A")]
+    # Stored before decisions were dated: read as before the restriction
+    intents["device_at"] = {}
+    assert [a.get("override_id") for a in plan()] == ["A"]
+    # Unlocked from HA at 22:45, during bedtime: the parent gives time, kept
+    intents["device_at"] = {DEVICE: at(22, 45)}
+    assert plan() == []
+
+
 async def test_a_lock_decided_from_ha_is_never_given_up(monkeypatch) -> None:
     """Locked from HA, unlocked again and again on Google's side: relocked, the override kept."""
     clock = [1_000_000.0]
