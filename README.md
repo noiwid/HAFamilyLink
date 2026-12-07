@@ -12,7 +12,7 @@ Monitor and control Google Family Link from Home Assistant: screen time, device 
 
 ![Family Link dashboard](https://raw.githubusercontent.com/noiwid/HAFamilyLink/main/examples/dashboard.png)
 
-> The dashboard cards that ship with the integration: nothing else to install. Configuration, dialogs and the YAML of this dashboard are in [`examples/`](examples/).
+> The dashboard cards that ship with the integration: nothing else to install. Configuration, dialogs and the YAML of this dashboard are in [`examples/`](https://github.com/noiwid/HAFamilyLink/tree/main/examples/).
 
 ⭐ **Enjoying this integration?** [Star it on GitHub](https://github.com/noiwid/HAFamilyLink): it gives the project visibility and helps other parents discover it.
 
@@ -22,9 +22,9 @@ Monitor and control Google Family Link from Home Assistant: screen time, device 
 
 ## How it works
 
-The project ships two components that work together. The **integration** (`custom_components/familylink/`) polls Google's Family Link endpoints (every 60 seconds by default) and exposes entities and services. The **auth service** (`familylink-playwright/`) is a separate container running Chromium via Playwright: it performs the interactive Google login (2FA included) and hands the resulting session cookies to the integration, because Home Assistant's own container cannot run a browser. On Home Assistant OS / Supervised it installs as an add-on; everywhere else it runs as a [standalone Docker container](DOCKER_STANDALONE.md). When the Google session expires, you log in again in the auth service's web UI and the integration picks up the fresh cookies automatically.
+The project ships two components that work together. The **integration** (`custom_components/familylink/`) polls Google's Family Link endpoints (every 60 seconds by default) and exposes entities and services. The **auth service** (`familylink-playwright/`) is a separate container running Chromium via Playwright: it performs the interactive Google login (2FA included) and hands the resulting session cookies to the integration, because Home Assistant's own container cannot run a browser. On Home Assistant OS / Supervised it installs as an add-on; everywhere else it runs as a [standalone Docker container](https://github.com/noiwid/HAFamilyLink/blob/main/DOCKER_STANDALONE.md). When the Google session expires, you log in again in the auth service's web UI and the integration picks up the fresh cookies automatically.
 
-The endpoints and payload shapes the integration relies on are documented in [GOOGLE_FAMILY_LINK_API_ANALYSIS.md](GOOGLE_FAMILY_LINK_API_ANALYSIS.md).
+The endpoints and payload shapes the integration relies on are documented in [GOOGLE_FAMILY_LINK_API_ANALYSIS.md](https://github.com/noiwid/HAFamilyLink/blob/main/GOOGLE_FAMILY_LINK_API_ANALYSIS.md).
 
 ## Features
 
@@ -37,7 +37,7 @@ The endpoints and payload shapes the integration relies on are documented in [GO
 | App management | Block or unblock apps, per-app daily limits (blocked, limited, unrestricted or "unlimited time"), one-call school mode that blocks everything except an essentials whitelist |
 | Location (opt-in) | GPS device tracker with saved places and address, battery level of the source device, on-demand refresh |
 | Strict mode (opt-in) | Home Assistant reverts what is changed from the Family Link side: bonuses are cancelled, a device unlocked with no time left is locked again, bedtime and the daily limit are switched back on. One switch per child, rules chosen in the options |
-| Dashboard cards | Built in, no Marketplace card, helper or script needed: a card per phone or tablet (lock with confirmation, bonuses, restriction tiles, apps and their rules, websites, weekly limits), screen time of several devices together with hourly and daily charts (shared with Microsoft Family Safety), and a location map. See [`examples/`](examples/) |
+| Dashboard cards | Built in, no Marketplace card, helper or script needed: a card per phone or tablet (lock with confirmation, bonuses, restriction tiles, apps and their rules, websites, weekly limits), screen time of several devices together with hourly and daily charts (shared with Microsoft Family Safety), and a location map. See [`examples/`](https://github.com/noiwid/HAFamilyLink/tree/main/examples/) |
 | Robustness | Cached data on transient API errors, automatic session refresh, persistent notification when re-authentication is needed |
 
 Translations: English, French, Hebrew, Polish, German, Spanish.
@@ -50,7 +50,7 @@ The auth service must be running before you configure the integration.
    - *Home Assistant OS / Supervised:* add this repository as an add-on repository, install and start the **Google Family Link Auth** add-on, then complete the Google login through its web UI.
 
      [![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnoiwid%2FHAFamilyLink)
-   - *Home Assistant Core / Container (no Supervisor):* run the standalone auth container instead. See [DOCKER_STANDALONE.md](DOCKER_STANDALONE.md).
+   - *Home Assistant Core / Container (no Supervisor):* run the standalone auth container instead. See [DOCKER_STANDALONE.md](https://github.com/noiwid/HAFamilyLink/blob/main/DOCKER_STANDALONE.md).
 
 2. **Install the integration** from the Marketplace (recommended) or manually.
 
@@ -107,7 +107,7 @@ GPS entities are only created when location tracking is enabled in the integrati
 
 > **Warning.** While strict mode is on, manage Family Link from Home Assistant only. Changes made in the Family Link app or on the Google interface are undone at the next refresh, whoever made them. Turn the child's Strict Mode switch off to hand control back to Google. With the option off (the default), nothing changes: the integration behaves exactly as before, the switch is just there, off.
 
-> **The child's Home Assistant account.** Strict mode closes the Google side, not the Home Assistant side. A child who has a Home Assistant user can find these entities and give themselves a bonus or switch a restriction off. The `familylink.*` actions refuse a non-admin user unless the call targets an entity that user may control (see [Who may call a service](SERVICES.md#who-may-call-a-service)), so give the child a non-admin user and tick the parents in the integration option **Users allowed to control Family Link**: the child is then refused on every Family Link button, switch, limit, time and select, and on the actions (details in [Who may call a service](SERVICES.md#who-may-call-a-service)).
+> **The child's Home Assistant account.** Strict mode closes the Google side, not the Home Assistant side. A child who has a Home Assistant user can find these entities and give themselves a bonus or switch a restriction off. The `familylink.*` actions refuse a non-admin user unless the call targets an entity that user may control (see [Who may call a service](https://github.com/noiwid/HAFamilyLink/blob/main/SERVICES.md#who-may-call-a-service)), so give the child a non-admin user and tick the parents in the integration option **Users allowed to control Family Link**: the child is then refused on every Family Link button, switch, limit, time and select, and on the actions (details in [Who may call a service](https://github.com/noiwid/HAFamilyLink/blob/main/SERVICES.md#who-may-call-a-service)).
 
 
 | Rule | What is reverted |
@@ -146,15 +146,15 @@ Enable it with the **Strict mode** option of the integration (default for every 
 | `familylink.ring_device` | Make a device ring so it can be found |
 | `familylink.set_update_interval` | Change the polling interval until the next restart (e.g. slower at night) |
 
-Targeting: every service accepts an optional `entity_id` or explicit `child_id` / `device_id`. Without a target, `refresh_location` applies to **all** supervised children; the app services (`block_app`, `unblock_app`, `set_app_daily_limit`, `block_device_for_school`, `unblock_all_apps`) fail unless `all_children: true` is passed. Full field reference, defaults and examples: **[SERVICES.md](SERVICES.md)**.
+Targeting: every service accepts an optional `entity_id` or explicit `child_id` / `device_id`. Without a target, `refresh_location` applies to **all** supervised children; the app services (`block_app`, `unblock_app`, `set_app_daily_limit`, `block_device_for_school`, `unblock_all_apps`) fail unless `all_children: true` is passed. Full field reference, defaults and examples: **[SERVICES.md](https://github.com/noiwid/HAFamilyLink/blob/main/SERVICES.md)**.
 
 ## Troubleshooting
 
-Setup and authentication problems (no entities, 403 on the cookie endpoint, session expired) are covered in [INSTALL.md](INSTALL.md); add-on specifics (web UI, VNC) in [familylink-playwright/DOCS.md](familylink-playwright/DOCS.md), including its [Security](familylink-playwright/DOCS.md#security) section: the browser view shows a live Google session, unmap port 6080 and stop the add-on when you are not authenticating.
+Setup and authentication problems (no entities, 403 on the cookie endpoint, session expired) are covered in [INSTALL.md](https://github.com/noiwid/HAFamilyLink/blob/main/INSTALL.md); add-on specifics (web UI, VNC) in [familylink-playwright/DOCS.md](https://github.com/noiwid/HAFamilyLink/blob/main/familylink-playwright/DOCS.md), including its [Security](https://github.com/noiwid/HAFamilyLink/blob/main/familylink-playwright/DOCS.md#security) section: the browser view shows a live Google session, unmap port 6080 and stop the add-on when you are not authenticating.
 
 ## Changelog
 
-All notable changes are tracked in [CHANGELOG.md](CHANGELOG.md) and published on [GitHub Releases](https://github.com/noiwid/HAFamilyLink/releases).
+All notable changes are tracked in [CHANGELOG.md](https://github.com/noiwid/HAFamilyLink/blob/main/CHANGELOG.md) and published on [GitHub Releases](https://github.com/noiwid/HAFamilyLink/releases).
 
 ## Contributing
 
@@ -181,7 +181,7 @@ This integration is free and maintained in my spare time. If it helped you or sa
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](https://github.com/noiwid/HAFamilyLink/blob/main/LICENSE) file for details.
 
 This is an unofficial integration, not affiliated with, endorsed by, or connected to Google LLC. All product names, logos, and brands are property of their respective owners.
 
