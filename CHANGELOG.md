@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Changed
-- **Faster start.** The entities were added with a request to refresh first, which ran a second full round of Google requests right after the one that had already filled them. Measured on a Home Assistant start: the integration is ready in 19 s instead of 30 s, and a reload of the integration takes about 2 s less.
+- **Faster start.** The entities were added with a request to refresh first, which ran a second full round of Google requests right after the one that had already filled them. Measured on a Home Assistant start: the integration is ready in 19 s instead of 30 s (17 s with the faster refresh below), and a reload of the integration takes about 2 s less.
 - **Faster refresh.** A child's reads that need nothing from one another (apps and usage, rules, location, contacts, batteries, websites, Google Play) now go out together instead of one after the other. Measured: a refresh takes about 1 s instead of 2 to 2.5 s, a reload of the integration 1.2 to 1.6 s instead of about 3 s. A read still falls back to its last known value on its own, and an expired session stops the reads still running before the session is renewed.
 
 ## [2.10.1] - 2026-12-06
