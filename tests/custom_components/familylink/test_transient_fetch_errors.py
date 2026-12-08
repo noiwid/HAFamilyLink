@@ -52,6 +52,7 @@ def _coordinator() -> FamilyLinkDataUpdateCoordinator:
     client.async_get_daily_screen_time = AsyncMock(return_value=None)
     client.async_get_location = AsyncMock(side_effect=NetworkError("503"))
     client.async_get_contact_restriction = AsyncMock(return_value=None)
+    client.async_get_device_batteries = AsyncMock(return_value={})
     coordinator.client = client
     coordinator._last_known_data = LAST_KNOWN
     coordinator._last_known_at = dt_util.now()

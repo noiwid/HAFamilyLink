@@ -312,6 +312,18 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 	async def _async_fetch_data(self) -> dict[str, Any]:
 		"""Perform the actual data fetch from Family Link API."""
+		# Reads started ahead for a child: none may outlive this refresh, since an
+		# auth refresh closes the session they use
+		reads: list[asyncio.Task] = []
+		try:
+			return await self._async_fetch_children(reads)
+		finally:
+			for task in reads:
+				task.cancel()
+			await asyncio.gather(*reads, return_exceptions=True)
+
+	async def _async_fetch_children(self, reads: list[asyncio.Task]) -> dict[str, Any]:
+		"""Fetch the family, then each supervised child."""
 		if self.client is None:
 			await self._async_setup_client()
 
@@ -368,11 +380,23 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# What each failed read below falls back to
 			cached_child, cached_today = self._cached_child(child_id)
 
+			# The reads that need nothing from another one go out together; each is
+			# awaited below in its own try, so a failed one still falls back to the cache
+			apps_read = asyncio.create_task(self.client.async_get_apps_and_usage(account_id=child_id))
+			rules_read = asyncio.create_task(self.client.async_get_time_limit(account_id=child_id))
+			location_read = (
+				asyncio.create_task(self.client.async_get_location(account_id=child_id))
+				if self._location_tracking_enabled else None
+			)
+			contacts_read = asyncio.create_task(self.client.async_get_contact_restriction(account_id=child_id))
+			batteries_read = asyncio.create_task(self.client.async_get_device_batteries(account_id=child_id))
+			reads.extend(task for task in (apps_read, rules_read, location_read, contacts_read, batteries_read) if task)
+
 			# Fetch complete apps and usage data for this child
 			apps_usage_data = None
 			cached_devices = None  # Populated from cache only if the fetch fails
 			try:
-				apps_usage_data = await self.client.async_get_apps_and_usage(account_id=child_id)
+				apps_usage_data = await apps_read
 				self._read_ok(child_id, "screen")  # the screen time is computed from these sessions
 				_LOGGER.debug(
 					f"Fetched for {child_name}: {len(apps_usage_data.get('apps', []))} apps, "
@@ -449,7 +473,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			time_limit_fresh = True
 
 			try:
-				time_limit_config = await self.client.async_get_time_limit(account_id=child_id)
+				time_limit_config = await rules_read
 				bedtime_enabled = time_limit_config.get("bedtime_enabled")
 				school_time_enabled = time_limit_config.get("school_time_enabled")
 				bedtime_rule_id = time_limit_config.get("bedtime_rule_id")
@@ -662,7 +686,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			location = None
 			if self._location_tracking_enabled:
 				try:
-					location = await self.client.async_get_location(account_id=child_id)
+					location = await location_read
 					if location:
 						# Resolve source device name from device ID
 						source_device_id = location.get("source_device_id")
@@ -686,7 +710,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# child; on a transient error keep the last known level.
 			contact_restriction = None
 			try:
-				contact_restriction = await self.client.async_get_contact_restriction(account_id=child_id)
+				contact_restriction = await contacts_read
 			except SessionExpiredError:
 				raise  # Re-raise to trigger auth notification
 			except Exception as err:
@@ -697,7 +721,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# keep the last readings.
 			device_batteries = {}
 			try:
-				device_batteries = await self.client.async_get_device_batteries(account_id=child_id)
+				device_batteries = await batteries_read
 			except SessionExpiredError:
 				raise  # Re-raise to trigger auth notification
 			except Exception as err:
