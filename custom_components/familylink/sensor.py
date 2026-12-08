@@ -147,7 +147,7 @@ async def async_setup_entry(
 
     async_prune_entities(hass, "sensor", prune)
     _LOGGER.debug(f"Created {len(entities)} total sensor entities")
-    async_add_entities(entities, update_before_add=True)
+    async_add_entities(entities)
 
 
 class FamilyLinkDeviceDailyScreenTimeSensor(CoordinatorEntity, SensorEntity):

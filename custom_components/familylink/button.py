@@ -77,7 +77,7 @@ async def async_setup_entry(
 
 	async_prune_entities(hass, "button", prune)
 	_LOGGER.debug(f"Created {len(entities)} time bonus button entities")
-	async_add_entities(entities, update_before_add=True)
+	async_add_entities(entities)
 
 
 class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
