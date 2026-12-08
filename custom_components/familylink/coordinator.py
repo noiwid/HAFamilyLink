@@ -390,7 +390,13 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			)
 			contacts_read = asyncio.create_task(self.client.async_get_contact_restriction(account_id=child_id))
 			batteries_read = asyncio.create_task(self.client.async_get_device_batteries(account_id=child_id))
-			reads.extend(task for task in (apps_read, rules_read, location_read, contacts_read, batteries_read) if task)
+			websites_read = asyncio.create_task(self._async_child_websites(child_id, child_name))
+			play_read = asyncio.create_task(self._async_child_play_settings(child_id, child_name))
+			reads.extend(
+				task for task in (
+					apps_read, rules_read, location_read, contacts_read, batteries_read, websites_read, play_read,
+				) if task
+			)
 
 			# Fetch complete apps and usage data for this child
 			apps_usage_data = None
@@ -728,8 +734,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				self._fetch_failed(f"Failed to fetch device batteries for {child_name}", err)
 				device_batteries = cached_child.get("device_batteries", {})
 
-			websites = await self._async_child_websites(child_id, child_name)
-			play_settings = await self._async_child_play_settings(child_id, child_name)
+			websites = await websites_read
+			play_settings = await play_read
 
 			# Store data for this child
 			child_data = {
