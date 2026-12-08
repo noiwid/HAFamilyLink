@@ -120,6 +120,7 @@ async def test_child_limit_is_unknown_when_no_device_reports_it() -> None:
     client.async_get_daily_screen_time = AsyncMock(return_value=None)
     client.async_get_location = AsyncMock(return_value=None)
     client.async_get_contact_restriction = AsyncMock(return_value=None)
+    client.async_get_device_batteries = AsyncMock(return_value={})
     coordinator.client = client
     coordinator._last_known_data = None
     coordinator._location_tracking_enabled = False
