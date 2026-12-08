@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Faster start.** The entities were added with a request to refresh first, which ran a second full round of Google requests right after the one that had already filled them. Measured on a Home Assistant start: the integration is ready in 19 s instead of 30 s, and a reload of the integration takes about 2 s less.
+
 ## [2.10.1] - 2026-12-06
 
 ### Changed

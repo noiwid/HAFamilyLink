@@ -95,7 +95,7 @@ async def async_setup_entry(
 
 	async_prune_entities(hass, "binary_sensor", prune)
 	_LOGGER.debug(f"Created {len(entities)} binary sensor entities")
-	async_add_entities(entities, update_before_add=True)
+	async_add_entities(entities)
 
 
 class DeviceTimeBinarySensor(CoordinatorEntity, BinarySensorEntity):

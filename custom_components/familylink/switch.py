@@ -77,7 +77,7 @@ async def async_setup_entry(
 
 	async_prune_entities(hass, "switch", prune)
 	_LOGGER.debug(f"Created {len(entities)} total switch entities")
-	async_add_entities(entities, update_before_add=True)
+	async_add_entities(entities)
 
 
 class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
