@@ -384,7 +384,7 @@ async def index(request: Request):
         </div>
 
         <div class="info-box">
-            💡 <strong>Note:</strong> {t['info_note']}<br>
+            💡 <strong>{t['info_label']}</strong> {t['info_note']}<br>
             <a id="novnc-link" class="novnc-link" href="#" target="_blank">🖥️ {t['novnc_link_text']}</a>
             <div class="novnc-hint">{novnc_password_hint}</div>
         </div>

@@ -34,7 +34,14 @@ from .const import (
 from .permissions import async_check_entity_action
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .exceptions import SessionExpiredError
-from .devices import async_prune_entities, device_supports, ensure_child_device, via_child
+from .devices import (
+    account_model,
+    async_prune_entities,
+    device_model,
+    device_supports,
+    ensure_child_device,
+    via_child,
+)
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -126,7 +133,7 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._attr_name,
 			manufacturer="Google",
-			model=self._device.get("model", "Family Link Device"),
+			model=self._device.get("model", device_model(self.coordinator.hass)),
 			sw_version=self._device.get("version"),
 			**via_child(self.coordinator, self._child_id),  # Link to parent (child's account device)
 		)
@@ -328,7 +335,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 			identifiers={(DOMAIN, self._child_id)},
 			name=f"{self._child_name} (Family Link)",
 			manufacturer="Google",
-			model="Family Link Account",
+			model=account_model(self.coordinator.hass),
 		)
 
 	@property
@@ -436,7 +443,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 			identifiers={(DOMAIN, self._child_id)},
 			name=f"{self._child_name} (Family Link)",
 			manufacturer="Google",
-			model="Family Link Account",
+			model=account_model(self.coordinator.hass),
 		)
 
 	@property
@@ -565,7 +572,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 			identifiers={(DOMAIN, self._child_id)},
 			name=f"{self._child_name} (Family Link)",
 			manufacturer="Google",
-			model="Family Link Account",
+			model=account_model(self.coordinator.hass),
 		)
 
 	@property
@@ -671,7 +678,7 @@ class FamilyLinkDowntimeUnlimitedAppsSwitch(CoordinatorEntity, SwitchEntity):
 			identifiers={(DOMAIN, self._child_id)},
 			name=f"{self._child_name} (Family Link)",
 			manufacturer="Google",
-			model="Family Link Account",
+			model=account_model(self.coordinator.hass),
 		)
 
 	@property
@@ -807,7 +814,7 @@ class FamilyLinkStrictModeSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity)
 			identifiers={(DOMAIN, self._child_id)},
 			name=f"{self._child_name} (Family Link)",
 			manufacturer="Google",
-			model="Family Link Account",
+			model=account_model(self.coordinator.hass),
 		)
 
 	@property

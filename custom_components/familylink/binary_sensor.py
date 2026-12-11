@@ -23,7 +23,13 @@ from .const import (
 	LOGGER_NAME,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import async_prune_entities, device_supports, ensure_child_device, via_child
+from .devices import (
+    async_prune_entities,
+    device_model,
+    device_supports,
+    ensure_child_device,
+    via_child,
+)
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -126,7 +132,7 @@ class DeviceTimeBinarySensor(CoordinatorEntity, BinarySensorEntity):
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._device_name,
 			manufacturer="Google",
-			model=self._device.get("model", "Family Link Device"),
+			model=self._device.get("model", device_model(self.coordinator.hass)),
 			sw_version=self._device.get("version"),
 			**via_child(self.coordinator, self._child_id),
 		)

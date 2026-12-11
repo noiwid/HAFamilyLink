@@ -16,7 +16,7 @@ from homeassistant.util import slugify
 from .const import CAP_RING, CAPS_BONUS, DOMAIN, LOGGER_NAME
 from .permissions import async_check_entity_action
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import async_prune_entities, device_supports, ensure_child_device
+from .devices import async_prune_entities, device_model, device_supports, ensure_child_device
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -113,7 +113,7 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._device_name,
 			manufacturer="Google",
-			model="Family Link Device",
+			model=device_model(self.coordinator.hass),
 		)
 
 	@property
@@ -177,7 +177,7 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._device_name,
 			manufacturer="Google",
-			model="Family Link Device",
+			model=device_model(self.coordinator.hass),
 		)
 
 	@property
@@ -258,7 +258,7 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._device_name,
 			manufacturer="Google",
-			model="Family Link Device",
+			model=device_model(self.coordinator.hass),
 		)
 
 	@property

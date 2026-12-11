@@ -17,14 +17,33 @@ fi
 # Wait briefly for X server / window manager to settle
 sleep 1
 
-# Geometry: roughly centered on a 1280x1024 Xvfb display
-xterm \
-    -geometry 84x22+220+250 \
-    -fa "Liberation Mono" -fs 13 \
-    -bg "#0f172a" -fg "#22d3ee" -bd "#22d3ee" \
-    -title "Family Link Auth — Welcome" \
-    -e bash -c '
-cat <<MSG
+case "${LANGUAGE,,}" in
+    pl|pl[-_.@]*)
+        window_title="Google Family Link — logowanie"
+        message=$(cat <<'MSG'
+============================================================
+   Google Family Link — logowanie do Google
+============================================================
+
+   Połączenie noVNC jest gotowe. Okno logowania do Google
+   pojawi się tutaj po rozpoczęciu logowania w dodatku.
+
+   KROK 1 — Otwórz stronę dodatku w osobnej karcie
+            http://<adres-home-assistanta>:8099
+
+   KROK 2 — Kliknij „Rozpocznij logowanie”.
+
+   KROK 3 — Wróć do tej karty noVNC i zaloguj się do Google.
+
+============================================================
+
+Ten ekran pozostanie widoczny do czasu uruchomienia Chromium.
+MSG
+)
+        ;;
+    *)
+        window_title="Family Link Auth — Welcome"
+        message=$(cat <<'MSG'
 ============================================================
    Google Family Link — Authentication Service
 ============================================================
@@ -44,10 +63,21 @@ cat <<MSG
 
 Tip: this welcome message will stay visible until Chromium
 opens. It is normal — nothing is broken.
-
 MSG
-# Keep the window open until the container stops
+)
+        ;;
+esac
+
+# Geometry: roughly centered on a 1280x1024 Xvfb display
+xterm \
+    -u8 \
+    -geometry 84x22+220+250 \
+    -fa "Liberation Mono" -fs 13 \
+    -bg "#0f172a" -fg "#22d3ee" -bd "#22d3ee" \
+    -title "$window_title" \
+    -e bash -c '
+printf "%s\n" "$1"
 while true; do sleep 3600; done
-' >/dev/null 2>&1 &
+' bash "$message" >/dev/null 2>&1 &
 
 echo "✓ Welcome banner launched on display ${DISPLAY}"

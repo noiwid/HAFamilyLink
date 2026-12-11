@@ -184,8 +184,13 @@ def test_language_follows_the_browser_that_opens_the_web_ui(standalone_app, monk
     """#281: no Home Assistant API call; the visitor's browser gives the language."""
     main, client, _share = standalone_app
     french = {"Accept-Language": "fr-FR,fr;q=0.9,en-US;q=0.8"}
+    polish = {"Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8"}
     assert '<html lang="fr">' in client.get("/", headers=french).text
     assert '<html lang="en">' in client.get("/", headers={"Accept-Language": "*"}).text
+    page = client.get("/", headers=polish).text
+    assert '<html lang="pl">' in page
+    assert "Rozpocznij logowanie" in page
+    assert "<strong>Ważne.</strong>" in page
 
     main.browser_manager = MagicMock()
     main.browser_manager.start_auth_session = AsyncMock(return_value="s1")

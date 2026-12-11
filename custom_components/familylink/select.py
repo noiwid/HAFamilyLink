@@ -17,7 +17,7 @@ from .client.api import FamilyLinkClient
 from .const import DOMAIN, LOGGER_NAME
 from .permissions import async_check_entity_action
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import ensure_child_device
+from .devices import account_model, ensure_child_device
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -102,7 +102,7 @@ class FamilyLinkWebFilterSelect(CoordinatorEntity, SelectEntity):
             identifiers={(DOMAIN, self._child_id)},
             name=f"{self._child_name} (Family Link)",
             manufacturer="Google",
-            model="Family Link Account",
+            model=account_model(self.coordinator.hass),
         )
 
     def _websites(self) -> dict[str, Any] | None:
@@ -182,7 +182,7 @@ class FamilyLinkContactRestrictionSelect(CoordinatorEntity, SelectEntity):
             identifiers={(DOMAIN, self._child_id)},
             name=f"{self._child_name} (Family Link)",
             manufacturer="Google",
-            model="Family Link Account",
+            model=account_model(self.coordinator.hass),
         )
 
     def _get_child_data(self) -> dict[str, Any] | None:
@@ -276,7 +276,7 @@ class FamilyLinkPlaySettingSelect(CoordinatorEntity, SelectEntity):
             identifiers={(DOMAIN, self._child_id)},
             name=f"{self._child_name} (Family Link)",
             manufacturer="Google",
-            model="Family Link Account",
+            model=account_model(self.coordinator.hass),
         )
 
     def _settings(self) -> dict[str, Any] | None:

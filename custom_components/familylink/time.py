@@ -24,7 +24,7 @@ from homeassistant.util import slugify
 from .const import DOMAIN, LOGGER_NAME
 from .permissions import async_check_entity_action
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import ensure_child_device
+from .devices import account_model, ensure_child_device
 from .schedules import DAY_NAMES, bedtime_start_from_ha, parse_time_string
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -90,7 +90,7 @@ class FamilyLinkBedtimeTime(CoordinatorEntity, TimeEntity):
 			identifiers={(DOMAIN, self._child_id)},
 			name=f"{self._child_name} (Family Link)",
 			manufacturer="Google",
-			model="Family Link Account",
+			model=account_model(self.coordinator.hass),
 		)
 
 	def _slot(self) -> dict[str, Any] | None:

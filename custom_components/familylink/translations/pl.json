@@ -97,7 +97,12 @@
 				"name": "Pozostały czas ekranowy"
 			},
 			"device_next_restriction": {
-				"name": "Następne ograniczenie"
+				"name": "Następne ograniczenie",
+				"state_attributes": {
+					"restriction_description": {
+						"name": "Opis ograniczenia"
+					}
+				}
 			},
 			"device_daily_limit": {
 				"name": "Limit dzienny"
@@ -136,7 +141,10 @@
 				}
 			},
 			"play_apps_rating": {
-				"name": "Ocena aplikacji i gier w Play"
+				"name": "Ocena aplikacji i gier w Play",
+				"state": {
+					"Allow all": "Zezwalaj na wszystko"
+				}
 			},
 			"apps_with_limits": {
 				"name": "Aplikacje z limitami czasu"
@@ -182,10 +190,41 @@
 		},
 		"select": {
 			"web_filter": {
-				"name": "Filtr stron w Chrome"
+				"name": "Filtr stron w Chrome",
+				"state": {
+					"Only approved sites": "Zezwalaj tylko na zatwierdzone witryny",
+					"Try to block explicit sites": "Próbuj blokować strony dla dorosłych"
+				},
+				"state_attributes": {
+					"child_id": {
+						"name": "Identyfikator konta dziecka"
+					},
+					"child_name": {
+						"name": "Nazwa konta dziecka"
+					},
+					"filter_level": {
+						"name": "Poziom filtrowania witryn"
+					}
+				}
 			},
 			"allowed_calls_texts": {
-				"name": "Dozwolone połączenia i SMS-y"
+				"name": "Dozwolone połączenia i SMS-y",
+				"state": {
+					"Anyone": "Wszyscy",
+					"Only contacts I add": "Tylko kontakty dodane przeze mnie",
+					"Contacts I add & limited groups": "Kontakty dodane przeze mnie i ograniczone grupy"
+				},
+				"state_attributes": {
+					"child_id": {
+						"name": "Identyfikator konta dziecka"
+					},
+					"child_name": {
+						"name": "Nazwa konta dziecka"
+					},
+					"restriction_level": {
+						"name": "Poziom ograniczenia kontaktów"
+					}
+				}
 			},
 			"play_purchase_approvals": {
 				"name": "Zatwierdzanie zakupów w Play",
@@ -194,10 +233,35 @@
 					"paid_content": "Treści płatne",
 					"in_app_purchases": "Zakupy w aplikacjach",
 					"never": "Nigdy"
+				},
+				"state_attributes": {
+					"child_id": {
+						"name": "Identyfikator konta dziecka"
+					},
+					"child_name": {
+						"name": "Nazwa konta dziecka"
+					},
+					"value": {
+						"name": "Wartość ustawienia"
+					}
 				}
 			},
 			"play_apps_rating": {
-				"name": "Ocena aplikacji i gier w Play"
+				"name": "Ocena aplikacji i gier w Play",
+				"state": {
+					"Allow all": "Zezwalaj na wszystko"
+				},
+				"state_attributes": {
+					"child_id": {
+						"name": "Identyfikator konta dziecka"
+					},
+					"child_name": {
+						"name": "Nazwa konta dziecka"
+					},
+					"value": {
+						"name": "Wartość ustawienia"
+					}
+				}
 			}
 		},
 		"number": {

@@ -31,7 +31,15 @@ from .const import (
 from .client.api import FamilyLinkClient
 from .app_pause import pause_intact
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import async_prune_entities, device_supports, ensure_child_device, via_child
+from .devices import (
+    account_model,
+    async_prune_entities,
+    device_model,
+    device_supports,
+    ensure_child_device,
+    is_polish,
+    via_child,
+)
 from .schedules import WINDOW_BEDTIME, describe_time_at, next_scheduled_window
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -64,7 +72,7 @@ class ChildDataMixin:
             identifiers={(DOMAIN, self._child_id)},
             name=f"{self._child_name} (Family Link)",
             manufacturer="Google",
-            model="Family Link Account",
+            model=account_model(self.coordinator.hass),
         )
 
 
@@ -185,7 +193,7 @@ class FamilyLinkDeviceDailyScreenTimeSensor(CoordinatorEntity, SensorEntity):
             identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
             name=self._device_name,
             manufacturer="Google",
-            model="Family Link Device",
+            model=device_model(self.coordinator.hass),
             **via_child(self.coordinator, self._child_id),
         )
 
@@ -320,7 +328,7 @@ class ScreenTimeRemainingSensor(CoordinatorEntity, SensorEntity):
             identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
             name=self._device_name,
             manufacturer="Google",
-            model="Family Link Device",
+            model=device_model(self.coordinator.hass),
             **via_child(self.coordinator, self._child_id),
         )
 
@@ -431,7 +439,7 @@ class NextRestrictionSensor(CoordinatorEntity, SensorEntity):
             identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
             name=self._device_name,
             manufacturer="Google",
-            model="Family Link Device",
+            model=device_model(self.coordinator.hass),
             **via_child(self.coordinator, self._child_id),
         )
 
@@ -451,7 +459,7 @@ class NextRestrictionSensor(CoordinatorEntity, SensorEntity):
                 return child_data
         return None
 
-    def _next_restriction(self) -> tuple[str, str | None, datetime | None] | None:
+    def _next_restriction(self, *, polish: bool = False) -> tuple[str, str | None, datetime | None] | None:
         """(state, restriction type, moment it starts or ends), None without data.
 
         The state names a fixed time, not a countdown: it only changes when the
@@ -470,34 +478,39 @@ class NextRestrictionSensor(CoordinatorEntity, SensorEntity):
             value = (window or {}).get(key)
             return datetime.fromtimestamp(value / 1000, tz=now.tzinfo) if value else None
 
+        bedtime = "Pora snu" if polish else "Bedtime"
+        school_time = "Zajęcia szkolne" if polish else "School time"
+        ending = "koniec" if polish else "ends"
         for label, kind, active_key, window_key in (
-            ("Bedtime", "bedtime", "bedtime_active", "bedtime_window"),
-            ("School time", "school_time", "schooltime_active", "schooltime_window"),
+            (bedtime, "bedtime", "bedtime_active", "bedtime_window"),
+            (school_time, "school_time", "schooltime_active", "schooltime_window"),
         ):
             end = _moment(time_data.get(window_key), "end_ms")
             if time_data.get(active_key) and end:
-                return f"{label} (ends {describe_time_at(end, now)})", kind, end
+                return f"{label} ({ending} {describe_time_at(end, now, polish=polish)})", kind, end
         for label, kind, window_key in (
-            ("Bedtime", "bedtime", "bedtime_window"),
-            ("School time", "school_time", "schooltime_window"),
+            (bedtime, "bedtime", "bedtime_window"),
+            (school_time, "school_time", "schooltime_window"),
         ):
             start = _moment(time_data.get(window_key), "start_ms")
             if start and start > now:
-                return f"{label} {describe_time_at(start, now)}", kind, start
+                return f"{label} {describe_time_at(start, now, polish=polish)}", kind, start
 
         remaining = time_data.get("remaining_minutes", 0)
         if time_data.get("daily_limit_enabled") and 0 < remaining <= 30:
-            return "Daily limit soon reached", "daily_limit", now + timedelta(minutes=remaining)
+            label = "Dzienny limit wkrótce się skończy" if polish else "Daily limit soon reached"
+            return label, "daily_limit", now + timedelta(minutes=remaining)
 
         # Nothing left today: announce the next window of the weekly schedule
         # (tomorrow's bedtime, Monday's school time) instead of "No restrictions"
         upcoming = self._next_scheduled_window(child_data)
         if upcoming:
             window_type, start_dt, _ = upcoming
+            when = describe_time_at(start_dt, now, polish=polish)
             if window_type == WINDOW_BEDTIME:
-                return f"Bedtime {describe_time_at(start_dt, now)}", "bedtime", start_dt
-            return f"School time {describe_time_at(start_dt, now)}", "school_time", start_dt
-        return "No restrictions", None, None
+                return f"{bedtime} {when}", "bedtime", start_dt
+            return f"{school_time} {when}", "school_time", start_dt
+        return ("Brak ograniczeń" if polish else "No restrictions"), None, None
 
     @property
     def native_value(self) -> str | None:
@@ -531,9 +544,12 @@ class NextRestrictionSensor(CoordinatorEntity, SensorEntity):
                         attributes["bedtime_active"] = time_data.get("bedtime_active", False)
                         attributes["schooltime_active"] = time_data.get("schooltime_active", False)
 
-                        upcoming_restriction = self._next_restriction()
+                        polish = is_polish(self.coordinator.hass)
+                        upcoming_restriction = self._next_restriction(polish=polish)
                         if upcoming_restriction:
-                            _, kind, moment = upcoming_restriction
+                            text, kind, moment = upcoming_restriction
+                            if polish:
+                                attributes["restriction_description"] = text
                             attributes["restriction_type"] = kind
                             attributes["minutes_until"] = (
                                 max(0, int((moment - dt_util.now()).total_seconds() // 60)) if moment else None
@@ -1550,7 +1566,7 @@ class DailyLimitDeviceSensor(CoordinatorEntity, SensorEntity):
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._device_name,
 			manufacturer="Google",
-			model="Family Link Device",
+			model=device_model(self.coordinator.hass),
 			**via_child(self.coordinator, self._child_id),
 		)
 
@@ -1634,7 +1650,7 @@ class ActiveBonusSensor(CoordinatorEntity, SensorEntity):
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._device_name,
 			manufacturer="Google",
-			model="Family Link Device",
+			model=device_model(self.coordinator.hass),
 			**via_child(self.coordinator, self._child_id),
 		)
 
@@ -1713,7 +1729,7 @@ class FamilyLinkDeviceBatterySensor(ChildDataMixin, CoordinatorEntity, SensorEnt
 			identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
 			name=self._device_name,
 			manufacturer="Google",
-			model="Family Link Device",
+			model=device_model(self.coordinator.hass),
 			**via_child(self.coordinator, self._child_id),
 		)
 

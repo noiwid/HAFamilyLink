@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_ENABLE_LOCATION_TRACKING, DOMAIN, INTEGRATION_NAME, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import ensure_child_device
+from .devices import account_model, ensure_child_device
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -100,7 +100,7 @@ class FamilyLinkDeviceTracker(CoordinatorEntity[FamilyLinkDataUpdateCoordinator]
 			identifiers={(DOMAIN, self._child_id)},
 			name=f"{self._child_name} (Family Link)",
 			manufacturer="Google",
-			model="Family Link Account",
+			model=account_model(self.coordinator.hass),
 		)
 
 	@property
