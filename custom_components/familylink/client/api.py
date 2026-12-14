@@ -3454,7 +3454,7 @@ class FamilyLinkClient:
 
 		Notes:
 			The two scopes hit different Google endpoints:
-			  - weekly -> POST people/{id}/timeLimit:update?$httpMethod=PUT
+			  - weekly -> PUT people/{id}/timeLimit:update
 			    body [None, id, [[None,None,None,[["CAEQxx",[sh,sm],[eh,em]]]],
 			          None,None,None,[]], None, [1]]
 			    Only the modified day is sent; Google MERGES it into the existing
@@ -3521,14 +3521,15 @@ class FamilyLinkClient:
 					"Setting WEEKLY bedtime %s-%s for day=%s (code=%s)",
 					start_time, end_time, day, day_code,
 				)
-				async with session.post(
+				# POST with $httpMethod=PUT can return 404 for weekly bedtime.
+				async with session.put(
 					url,
 					headers={
 						"Content-Type": "application/json+protobuf",
 						"Cookie": cookie_header,
 					},
 					data=payload,
-					params={"$httpMethod": "PUT"},
+					allow_redirects=False,
 				) as response:
 					if response.status != 200:
 						if response.status == 401:  # a write must not hide an expired session behind False
