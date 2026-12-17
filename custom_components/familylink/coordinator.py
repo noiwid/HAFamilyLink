@@ -392,7 +392,14 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 	@staticmethod
 	def _last_data_payload(data: dict[str, Any]) -> dict[str, Any]:
-		return {"saved_at": dt_util.now().isoformat(), "data": data}
+		# The saved copy only builds the entities: the family's profiles and the
+		# children's last positions are left out of the file.
+		saved = {key: value for key, value in data.items() if key != "family_members"}
+		saved["children_data"] = [
+			{**child, "location": None} if isinstance(child, dict) else child
+			for child in data.get("children_data") or []
+		]
+		return {"saved_at": dt_util.now().isoformat(), "data": saved}
 
 	async def _async_save_last_data(self, data: dict[str, Any], reload: bool = False) -> None:
 		try:

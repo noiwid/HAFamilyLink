@@ -319,6 +319,18 @@ async def test_the_fresh_data_is_saved_for_the_next_start(hass, hass_storage, en
     await _release(hass, client)
 
 
+def test_the_saved_copy_leaves_out_profiles_and_positions() -> None:
+    data = {
+        "family_members": [{"userId": "1", "profile": {"displayName": "Alex"}}],
+        "children_data": [{"child_id": "2", "devices": [], "location": {"latitude": 1.0, "longitude": 2.0}}],
+    }
+    saved = coordinator_module.FamilyLinkDataUpdateCoordinator._last_data_payload(data)["data"]
+    assert "family_members" not in saved
+    assert saved["children_data"] == [{"child_id": "2", "devices": [], "location": None}]
+    # The live data is untouched
+    assert data["children_data"][0]["location"] == {"latitude": 1.0, "longitude": 2.0}
+
+
 async def test_a_device_added_while_stopped_reloads_the_entry(hass, hass_storage, entry, client) -> None:
     _save(hass_storage, entry, _saved(locked=False, devices=[]))
     client.locked = True
