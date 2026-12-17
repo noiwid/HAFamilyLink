@@ -56,6 +56,9 @@ def _coordinator() -> FamilyLinkDataUpdateCoordinator:
     coordinator.client = client
     coordinator._last_known_data = LAST_KNOWN
     coordinator._last_known_at = dt_util.now()
+    # A coordinator that has run: its lock states were read from Google (test_fast_start
+    # covers a start from the saved copy, whose lock states are never served)
+    coordinator._locks_read = {CHILD_ID}
     coordinator._location_tracking_enabled = True
     coordinator._pending_lock_states = {}
     coordinator._pending_time_limit_states = {}

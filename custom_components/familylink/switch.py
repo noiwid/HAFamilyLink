@@ -164,8 +164,13 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
 	@property
 	def available(self) -> bool:
-		"""Return True if entity is available."""
-		return self.coordinator.last_update_success
+		"""Return True if entity is available.
+
+		Not while the device's lock state is unknown (None): Google's applied
+		limits were not read since this start, and the saved one may be lifted.
+		"""
+		device = self._get_current_device()
+		return self.coordinator.last_update_success and not (device and device.get("locked", False) is None)
 
 	@property
 	def icon(self) -> str:

@@ -51,6 +51,7 @@ class FakeClient:
         self.writes: list[tuple[str, tuple, dict]] = []
         self.request_timeout = 30
         self.lock_keeps_allowed_apps = False
+        self.fail_applied = False  # only the applied limits (lock states) read fails
 
     async def _answer(self) -> None:
         await self.gate.wait()
@@ -84,6 +85,8 @@ class FakeClient:
 
     async def async_get_applied_time_limits(self, account_id: str, **_: Any) -> dict[str, Any]:
         await self._answer()
+        if self.fail_applied:
+            raise coordinator_module.NetworkError("503")
         # Not in the applied limits: the case strict mode puts an HA lock back on
         return {"device_lock_states": {device: self.locked for device in self.devices}, "devices": {}}
 
@@ -358,3 +361,103 @@ async def test_children_are_fetched_together(hass, entry, client, monkeypatch) -
 
     assert most == 2
     assert [c["child_id"] for c in data["children_data"]] == [f"child-{n}" for n in range(1, 5)]
+
+
+def _device(hass, entry) -> dict[str, Any]:
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    return coordinator.data["children_data"][0]["devices"][0]
+
+
+async def _refresh(hass, entry) -> None:
+    await hass.data[DOMAIN][entry.entry_id].async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_a_restored_lock_is_never_served_as_live(hass, hass_storage, entry, client) -> None:
+    """Restart, and only the applied limits read fails: the saved lock state is not shown.
+
+    The device was locked before the stop and unlocked meanwhile. Shown locked,
+    an automation would take the lock as still in force; it stays unknown until
+    Google is read.
+    """
+    _save(hass_storage, entry, _saved(locked=True))
+    client.locked = False  # unlocked while Home Assistant was stopped
+    client.fail_applied = True
+
+    await _start(hass, entry)
+    await _release(hass, client)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    assert coordinator.data_fresh  # the other reads came back
+    child = coordinator.data["children_data"][0]
+    assert child["applied_limits_fresh"] is False
+    assert _device(hass, entry)["locked"] is None
+    assert hass.states.get(_lock_switch(hass)).state == STATE_UNAVAILABLE
+    # Strict mode does not decide on it either
+    assert client.writes == []
+
+    # Still failing at the next poll: still unknown, not the saved lock
+    await _refresh(hass, entry)
+    assert _device(hass, entry)["locked"] is None
+    assert hass.states.get(_lock_switch(hass)).state == STATE_UNAVAILABLE
+
+    # Google read at last: the lift shows, and strict mode puts the HA lock back
+    client.fail_applied = False
+    await _refresh(hass, entry)
+    assert hass.states.get(_lock_switch(hass)).state != STATE_UNAVAILABLE
+    controls = [call[1] for call in client.writes if call[0] == "async_control_device"]
+    assert controls == [(DEVICE_ID, DEVICE_LOCK_ACTION)]
+
+
+async def test_a_lock_read_since_the_start_still_bridges_a_failed_read(hass, hass_storage, entry, client) -> None:
+    """Once Google's lock state was read, a later failed read keeps it, as before."""
+    _save(hass_storage, entry, _saved(locked=False))
+    client.locked = True
+
+    await _start(hass, entry)
+    await _release(hass, client)
+    assert _device(hass, entry)["locked"] is True
+
+    client.fail_applied = True
+    await _refresh(hass, entry)
+    assert _device(hass, entry)["locked"] is True
+    state = hass.states.get(_lock_switch(hass))
+    assert state.state == "off"
+    assert state.attributes["locked"] is True
+
+
+async def test_a_first_start_without_lock_states_shows_none(hass, entry, client) -> None:
+    """Nothing saved and the applied limits read fails: unknown, not "unlocked"."""
+    client.fail_applied = True
+    client.gate.set()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert _device(hass, entry)["locked"] is None
+    assert hass.states.get(_lock_switch(hass)).state == STATE_UNAVAILABLE
+
+
+async def test_a_failed_save_does_not_reload_at_every_start(hass, hass_storage, entry, client) -> None:
+    """The layout changed but the new copy could not be written: the old one goes, then the reload."""
+    _save(hass_storage, entry, _saved(locked=False, devices=[]))
+    await _start(hass, entry)
+    store = hass.data[DOMAIN][entry.entry_id]._last_data_store
+
+    with patch.object(store, "async_save", side_effect=OSError("disk full")), \
+            patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await _release(hass, client)
+    reload.assert_called_once_with(entry.entry_id)
+    # The next start (the reload) waits for Google instead of the old copy
+    assert f"{DOMAIN}.{entry.entry_id}.last_data" not in hass_storage
+
+
+async def test_no_reload_when_the_old_copy_cannot_be_removed(hass, hass_storage, entry, client) -> None:
+    _save(hass_storage, entry, _saved(locked=False, devices=[]))
+    await _start(hass, entry)
+    store = hass.data[DOMAIN][entry.entry_id]._last_data_store
+
+    with patch.object(store, "async_save", side_effect=OSError("disk full")), \
+            patch.object(store, "async_remove", side_effect=OSError("read-only")), \
+            patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await _release(hass, client)
+    reload.assert_not_called()

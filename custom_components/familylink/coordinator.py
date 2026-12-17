@@ -225,6 +225,11 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		self._restored = False
 		self._fresh = asyncio.Event()
 		self._fresh.set()
+		# Children whose lock states were read from Google since this start. A
+		# failed read falls back on the last lock states only for them: those of
+		# the saved copy may be lifted since (a device unlocked while Home
+		# Assistant was stopped would read locked), so they stay unknown
+		self._locks_read: set[str] = set()
 
 		# Get settings from options (runtime changes) or fall back to data (initial config)
 		self._location_tracking_enabled = entry.options.get(
@@ -313,8 +318,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		"""Start from the data saved before the last stop, instead of waiting for Google.
 
 		The platforms build the entities from it, and a failed read of the first
-		refresh falls back on its devices and lock states as on any refresh. It
-		is never shown as live: the entities stay unavailable, strict mode does
+		refresh falls back on its devices as on any refresh, but never on its
+		lock states: those stay unknown (the device unavailable) until Google
+		is read. It is never shown as live: the entities stay unavailable, strict mode does
 		not act on it and actions wait (async_wait_fresh) until a refresh brings
 		Google's answer. False when nothing usable was saved: the start then
 		waits for the first refresh, as before.
@@ -332,6 +338,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		self._last_known_data, self._last_known_at = data, None  # never served as today's values
 		self._restored = True
 		self._restored_layout = entity_layout(data)
+		self._locks_read = set()  # the saved lock states are never served as read
 		self._fresh.clear()
 		_LOGGER.debug("Starting from the Family Link data saved at %s", saved.get("saved_at"))
 		return True
@@ -392,6 +399,19 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			await self._last_data_store.async_save(self._last_data_payload(data))
 		except Exception as err:  # noqa: BLE001
 			_LOGGER.warning("Could not save the Family Link data for the next start: %s", err)
+			if not reload:
+				return
+			# The reload would start again from the old copy, find the same change
+			# and reload again, at every start. Without the copy the reload waits
+			# for Google instead, as a first start does
+			try:
+				await self._last_data_store.async_remove()
+			except Exception as remove_err:  # noqa: BLE001
+				_LOGGER.warning(
+					"Could not remove the old Family Link data either, not reloading: "
+					"the new children or devices appear at the next start (%s)", remove_err,
+				)
+				return
 		if reload:
 			# A child or a device came or went while Home Assistant was stopped:
 			# the entities were built from the saved copy
@@ -698,6 +718,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		bedtime_enabled_today = None
 		schooltime_enabled_today = None
 		applied_limits_fresh = True
+		# True when no lock state of this child was read since this start: every
+		# device's lock is then unknown (None) and its switch unavailable
+		locks_unknown = False
 
 		try:
 			applied_limits_data = await _timed("applied time limits", child_id, self.client.async_get_applied_time_limits(
@@ -710,6 +733,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			bedtime_enabled_today = applied_limits_data.get("bedtime_enabled_today")
 			schooltime_enabled_today = applied_limits_data.get("schooltime_enabled_today")
 			self._read_ok(child_id, "applied")
+			if not hasattr(self, "_locks_read"):  # a coordinator built bare (tests)
+				self._locks_read = set()
+			self._locks_read.add(child_id)
 			_LOGGER.debug(
 				f"Fetched applied time limits for {child_name}: "
 				f"{len(device_lock_states)} device lock states, "
@@ -721,16 +747,22 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		except Exception as err:
 			self._fetch_failed(f"Failed to fetch applied time limits for {child_name}", err)
 			applied_limits_fresh = False
+			# Only lock states read from Google since this start stand in: the
+			# saved copy's may have been lifted meanwhile, and a lock shown that
+			# no longer holds is worse than none (an automation would take it as
+			# still in force). Never read: unknown, and the device switch unavailable
+			locks_unknown = child_id not in getattr(self, "_locks_read", ())
 			# Try to recover from last known data cache
 			if cached_child:
 				applied_today = self._day_cache(child_id, "applied", cached_today)
 				devices_time_data = applied_today.get("devices_time_data", {})
 				# Without it every device would read unlocked for this poll
-				device_lock_states = {
-					device["id"]: device.get("locked", False)
-					for device in cached_child.get("devices") or []
-					if device.get("id")
-				}
+				if not locks_unknown:
+					device_lock_states = {
+						device["id"]: device.get("locked", False)
+						for device in cached_child.get("devices") or []
+						if device.get("id")
+					}
 				bedtime_enabled_today = applied_today.get("bedtime_enabled_today")
 				schooltime_enabled_today = applied_today.get("school_time_enabled_today")
 				_LOGGER.debug(f"Using cached applied time limits for {child_name}")
@@ -805,8 +837,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 					# Expired, remove from pending
 					del self._pending_lock_states[device_id]
 
-			# Use real lock state from API if available, otherwise default to False
-			device["locked"] = locked
+			# Use real lock state from API if available, otherwise default to False;
+			# None when it was never read since this start (unknown, not unlocked)
+			device["locked"] = None if locks_unknown and device_id not in self._pending_lock_states else locked
 
 			# Enrich device with time data from devices_time_data
 			if device_id in devices_time_data:
