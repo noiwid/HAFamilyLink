@@ -72,6 +72,23 @@ def child_of_device(data: dict[str, Any] | None, device_id: str) -> str | None:
 	return None
 
 
+def listed_devices(data: dict[str, Any] | None) -> set[tuple[str | None, str | None]]:
+	"""(child id, device id) of every device Google lists, plus (child id, None) per child."""
+	listed: set[tuple[str | None, str | None]] = set()
+	for child in (data or {}).get("children_data", []):
+		child_id = child.get("child_id")
+		listed.add((child_id, None))
+		listed.update((child_id, device.get("id")) for device in child.get("devices") or [])
+		listed.update((child_id, device_id) for device_id in child.get("devices_time_data") or {})
+	return listed
+
+
+def device_is_listed(data: dict[str, Any] | None, child_id: str, device_id: str) -> bool:
+	"""False once Google dropped the device (about 30 days offline): it refuses every command to it."""
+	listed = listed_devices(data)
+	return (child_id, device_id) in listed or (child_id, None) not in listed
+
+
 def devices_not_listed_yet(data: dict[str, Any] | None, device_ids: Iterable[str]) -> list[str]:
 	"""Ids among ``device_ids`` that take time limits but that Google lists none for yet.
 

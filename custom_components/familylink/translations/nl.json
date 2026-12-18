@@ -903,9 +903,6 @@
 		"notification_lock_bypassed_count": {
 			"message": "Vandaag {count} keer ontgrendeld, de strikte modus heeft elke ontgrendeling teruggedraaid. Laatste om {time}."
 		},
-		"notification_lock_bypassed_gave_up": {
-			"message": "De strikte modus heeft het na {tries} pogingen opgegeven: het apparaat kan ontgrendeld blijven tot de status verandert."
-		},
 		"notification_lock_bypassed_slowed": {
 			"message": "De ontgrendeling weerstaat {tries} pogingen: de strikte modus draait haar elke {minutes} min terug tot de beperking eindigt."
 		}

@@ -235,6 +235,20 @@ async def test_a_lock_decided_from_ha_is_never_given_up(monkeypatch) -> None:
     assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: "lock"}
 
 
+async def test_a_lock_from_ha_that_vanished_without_an_override_is_never_given_up(monkeypatch) -> None:
+    """Google answers 200 to the lock and shows the device free, with no unlock to name (2026-12-18)."""
+    clock = [1_000_000.0]
+    monkeypatch.setattr(coordinator_module.time, "time", lambda: clock[0])
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 18, 9, 0))
+    coordinator = _coordinator()
+    coordinator._intents_for(CHILD)["devices"][DEVICE] = "lock"
+    for seconds in (100, 100, 100, 300, 300):
+        clock[0] += seconds
+        coordinator._pending_lock_states.clear()
+        await coordinator._async_enforce_strict_mode({"children_data": [_child(None, bedtime_active=False)]})
+    assert coordinator.client.async_control_device.await_count == 5
+
+
 async def test_notification_in_the_language_of_home_assistant(monkeypatch) -> None:
     """French HA, French notification; a language the integration lacks falls back to English."""
     monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 12, 5, 0, 35))
@@ -244,7 +258,7 @@ async def test_notification_in_the_language_of_home_assistant(monkeypatch) -> No
     ):
         coordinator = _coordinator()
         coordinator.hass.config.language = language
-        await coordinator._async_notify_lock_bypassed(_child("A"), DEVICE, "Phone", {"A": "00:35", "B": "00:40"}, True, True)
+        await coordinator._async_notify_lock_bypassed(_child("A"), DEVICE, "Phone", {"A": "00:35", "B": "00:40"}, True)
         note = _notifications(coordinator)[0]
         assert note["title"] == title
         assert line in note["message"] and "00:40" in note["message"] and "Phone" in note["message"]

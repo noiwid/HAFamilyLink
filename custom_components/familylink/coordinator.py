@@ -31,6 +31,7 @@ from .const import (
 	EVENT_STRICT_MODE_ACTION,
 	STRICT_MODE_BONUS_GRACE,
 	STRICT_MODE_COOLDOWN,
+	STRICT_MODE_LOCK_UNTIL_HOUR,
 	STRICT_MODE_MAX_ATTEMPTS,
 	STRICT_MODE_SLOW_COOLDOWN,
 	CONF_ENABLE_LOCATION_TRACKING,
@@ -1004,14 +1005,16 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		stay until HA changes them or strict mode is switched on again; a
 		reset at midnight would let a weekly change made on Google's side
 		become the reference the next morning. A lock or unlock done from HA
-		is a decision for the day: it expires at midnight, and the bypass
-		protection of the lock rule resumes. A lock strict mode placed itself
+		is a decision for the day: an unlock expires at midnight, and the bypass
+		protection of the lock rule resumes; a lock holds over the night, until
+		STRICT_MODE_LOCK_UNTIL_HOUR. A lock strict mode placed itself
 		is carried over one midnight, no more: it is lifted when the
 		restriction it protects ends, and a bedtime crossing midnight ends the
 		next morning, but a lock rule switched off meanwhile must not lift a
 		lock days later. "carried" lists the locks already carried once.
 		"""
-		now = dt_util.now().date()
+		local_now = dt_util.now()
+		now = local_now.date()
 		today = now.isoformat()
 		yesterday = (now - timedelta(days=1)).isoformat()
 		entry = self._strict_intents.get(child_id)
@@ -1025,11 +1028,15 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			entry["devices"] = {
 				device_id: intent
 				for device_id, intent in (entry.get("devices") or {}).items()
-				if kept and intent == DEVICE_INTENT_AUTO_LOCK and device_id not in carried
+				if kept and intent in (DEVICE_INTENT_AUTO_LOCK, "lock") and device_id not in carried
 			}
 			entry["carried"] = list(entry["devices"])
 			# A quota set on one device is today's override, gone at midnight
 			entry.setdefault("values", {}).pop("device_limits", None)
+		if local_now.hour >= STRICT_MODE_LOCK_UNTIL_HOUR:
+			for device_id in entry.get("carried") or []:
+				if entry["devices"].get(device_id) == "lock":
+					del entry["devices"][device_id]
 		entry.setdefault("policies", {})
 		entry.setdefault("values", {})
 		return entry
@@ -1455,11 +1462,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		key = _strict_key(action)
 		now = time.time()
 		attempts = self._strict_attempts.get(key, 0)
-		# A bypass of an active restriction is never given up, only slowed down:
-		# given up after 3 tries, the phone stayed free until 3 am (2026-12-05)
-		hold = name == ACTION_LOCK_DEVICE and (
-			action.get("record") == DEVICE_INTENT_AUTO_LOCK or bool(action.get("unlock_id"))
-		)
+		# A lock is never given up, only slowed down, whether Google names the
+		# unlock or the lock just vanished: the phone would stay free meanwhile
+		hold = name == ACTION_LOCK_DEVICE
 		cooldown = STRICT_MODE_SLOW_COOLDOWN if hold and attempts >= STRICT_MODE_MAX_ATTEMPTS else STRICT_MODE_COOLDOWN
 		if now - self._strict_cooldown.get(key, 0.0) < cooldown:
 			_LOGGER.debug(f"Strict mode: {name} for {child_id}/{device_id} skipped, cooldown active")
@@ -1587,7 +1592,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"end": action.get("end"),
 			"observed": action.get("observed"),
 			# Strict mode gives this correction up after this try (until the state
-			# changes or the next day): a lock bypassed again and again ends here
+			# changes or the next day); never for a lock
 			"last_try": last_try,
 		})
 		if name == ACTION_LOCK_DEVICE and device_id:
@@ -1598,12 +1603,12 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			unlock = action.get("override_id") or action.get("unlock_id")
 			if unlock:
 				countered.setdefault(unlock, dt_util.now().strftime("%H:%M"))
-			if len(countered) >= 2 or last_try or slowed:
-				await self._async_notify_lock_bypassed(child_data, device_id, device_name, countered, last_try, slowed)
+			if len(countered) >= 2 or slowed:
+				await self._async_notify_lock_bypassed(child_data, device_id, device_name, countered, slowed)
 
 	async def _async_notify_lock_bypassed(
 		self, child_data: dict[str, Any], device_id: str, device_name: str | None,
-		countered: dict[str, str], last_try: bool, slowed: bool = False,
+		countered: dict[str, str], slowed: bool = False,
 	) -> None:
 		"""Tell the parent the lock does not hold: one notification per child, device and day, updated."""
 		child_id = child_data.get("child_id")
@@ -1623,8 +1628,6 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			lines.append(await text(
 				"notification_lock_bypassed_count", count=len(countered), time=list(countered.values())[-1],
 			))
-		if last_try:
-			lines.append(await text("notification_lock_bypassed_gave_up", tries=STRICT_MODE_MAX_ATTEMPTS))
 		if slowed:
 			lines.append(await text(
 				"notification_lock_bypassed_slowed",

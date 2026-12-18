@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 - **Faster start.** The entities were added with a request to refresh first, which ran a second full round of Google requests right after the one that had already filled them. Measured on a Home Assistant start: the integration is ready in 19 s instead of 30 s (17 s with the faster refresh below), and a reload of the integration takes about 2 s less.
 - **Faster refresh.** A child's reads that need nothing from one another (apps and usage, rules, location, contacts, batteries, websites, Google Play) now go out together instead of one after the other. Measured: a refresh takes about 1 s instead of 2 to 2.5 s, a reload of the integration 1.2 to 1.6 s instead of about 3 s. A read still falls back to its last known value on its own, and an expired session stops the reads still running before the session is renewed.
+- **A lock placed from Home Assistant holds over the night** (tamper protection). It expired at midnight, which left the device unprotected until the morning; it now holds until 7:00, or until Home Assistant lifts it. An unlock still expires at midnight.
+- **A lock is never given up** (tamper protection). One placed from Home Assistant and undone without Google naming an unlock was dropped after 3 tries; it is now retried every 5 minutes, like the other locks.
+- **`get_sites` marks the blocked entries a list sync added** (#292, thanks to @theSiegs).
+- A device Google no longer lists can be deleted from its device page (#291, thanks to @theSiegs).
+
+### Fixed
+- **Writes refused with an HTML 404 page since mid-December** (#287, thanks to @bedar89; #288). Google is retiring, account by account, the `POST` with `$httpMethod=PUT` or `DELETE` in the address. Weekly bedtime, weekly school time, the school time day switch, the end of a bonus and the removal of an unlock or school time override now use the real `PUT` and `DELETE`.
+- **Today-only bedtime on accounts with their own slot ids** (#288). The override named the weekday with a fixed code that those accounts ignore; it now uses the id of the account's own bedtime slot. Not tested on such an account yet.
+- **A device Google no longer lists is shown as such.** Google drops a device that has been offline for about 30 days and refuses every command to it. Its lock switch, bonus buttons and ring button are now unavailable instead of failing, and the card says why instead of asking to choose a phone or tablet.
+- **A device that appears after the start is added on its own.** A device back online after weeks, or missed because Google failed while Home Assistant was starting, needed a manual reload of the integration.
+- No more warning at every refresh for a child without a location device (#290, thanks to @theSiegs).
 
 ## [2.10.1] - 2026-12-06
 

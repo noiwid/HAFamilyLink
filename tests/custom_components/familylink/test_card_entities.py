@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from custom_components.familylink import card
 
 CHILD = "child-1"
@@ -14,7 +16,7 @@ TABLET = "tablet1"
 
 def _registry():
 	def entry(entity_id, unique_id, platform="familylink"):
-		return SimpleNamespace(entity_id=entity_id, unique_id=unique_id, platform=platform)
+		return SimpleNamespace(entity_id=entity_id, unique_id=unique_id, platform=platform, config_entry_id="entry")
 
 	entries = [
 		entry("switch.alex_phone", f"familylink_{CHILD}_{PHONE}"),
@@ -35,8 +37,18 @@ def _registry():
 	return registry
 
 
-def _hass():
-	coordinator = SimpleNamespace(data={"children_data": [{"child_id": CHILD, "devices": [{"id": PHONE}, {"id": TABLET}]}]})
+@pytest.fixture(autouse=True)
+def _device_registry():
+	devices = [SimpleNamespace(identifiers={("familylink", i)}) for i in (CHILD, f"{CHILD}_{PHONE}", f"{CHILD}_{TABLET}")]
+	with (
+		patch.object(card.dr, "async_get", return_value=MagicMock()),
+		patch.object(card.dr, "async_entries_for_config_entry", return_value=devices),
+	):
+		yield
+
+
+def _hass(listed=(PHONE, TABLET)):
+	coordinator = SimpleNamespace(data={"children_data": [{"child_id": CHILD, "devices": [{"id": d} for d in listed]}]})
 	return SimpleNamespace(data={"familylink": {"entry": coordinator}})
 
 
@@ -46,6 +58,7 @@ def test_roles_of_the_phone_and_its_child():
 	assert result == {
 		"child_id": CHILD,
 		"device_id": PHONE,
+		"listed": True,
 		"child": {
 			"daily_limit": "switch.alex_daily_limit",
 			"bedtime": "switch.alex_bedtime",
@@ -65,6 +78,13 @@ def test_any_entity_of_the_device_works_and_the_tablet_stays_out():
 		result = card.card_entities(_hass(), "sensor.alex_phone_daily_limit")
 	assert result["device"]["lock"] == "switch.alex_phone"
 	assert "switch.alex_tablet" not in result["device"].values()
+
+
+def test_a_device_google_dropped_keeps_its_entities_and_is_flagged():
+	with patch.object(card.er, "async_get", return_value=_registry()):
+		result = card.card_entities(_hass(listed=(PHONE,)), "switch.alex_tablet")
+	assert (result["device_id"], result["listed"]) == (TABLET, False)
+	assert result["device"] == {"lock": "switch.alex_tablet", "daily_limit": "sensor.alex_tablet_daily_limit"}
 
 
 def test_unknown_or_foreign_entity():

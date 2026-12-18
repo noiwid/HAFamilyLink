@@ -133,7 +133,7 @@ def test_a_strict_mode_lock_survives_midnight(monkeypatch) -> None:
 
     The day change wiped every device intent, so a bypass countered at 22:30
     left the phone locked the next morning: nothing knew the lock was strict
-    mode's to lift. A lock or unlock decided from HA still expires.
+    mode's to lift. A lock decided from HA holds until 7:00, an unlock expires.
     """
     from datetime import datetime
     from types import SimpleNamespace
@@ -146,15 +146,41 @@ def test_a_strict_mode_lock_survives_midnight(monkeypatch) -> None:
             "date": "2026-11-03",
             "policies": {},
             "values": {},
-            "devices": {DEVICE: DEVICE_INTENT_AUTO_LOCK, "device-2": "lock"},
+            "devices": {DEVICE: DEVICE_INTENT_AUTO_LOCK, "device-2": "lock", "device-3": "unlock"},
         }
     })
-    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: datetime(2026, 11, 4, 0, 5))
+    clock = [datetime(2026, 11, 4, 0, 5)]
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: clock[0])
 
     entry = FamilyLinkDataUpdateCoordinator._intents_for(fake, CHILD)
 
     assert entry["date"] == "2026-11-04"
-    assert entry["devices"] == {DEVICE: DEVICE_INTENT_AUTO_LOCK}
+    assert entry["devices"] == {DEVICE: DEVICE_INTENT_AUTO_LOCK, "device-2": "lock"}
+
+    clock[0] = datetime(2026, 11, 4, 6, 59)
+    assert FamilyLinkDataUpdateCoordinator._intents_for(fake, CHILD)["devices"]["device-2"] == "lock"
+    clock[0] = datetime(2026, 11, 4, 7, 0)
+    assert FamilyLinkDataUpdateCoordinator._intents_for(fake, CHILD)["devices"] == {DEVICE: DEVICE_INTENT_AUTO_LOCK}
+
+
+def test_a_lock_decided_again_in_the_day_holds_the_next_night_too(monkeypatch) -> None:
+    from datetime import datetime
+
+    from custom_components.familylink import coordinator as coordinator_module
+    from custom_components.familylink.coordinator import FamilyLinkDataUpdateCoordinator
+
+    coordinator = FamilyLinkDataUpdateCoordinator.__new__(FamilyLinkDataUpdateCoordinator)
+    coordinator._strict_intents = {}
+    coordinator._save_strict_intents = lambda: None
+    clock = [datetime(2026, 11, 3, 22, 0)]
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: clock[0])
+    for day in (3, 4, 5):
+        clock[0] = datetime(2026, 11, day, 22, 0)
+        coordinator.record_device_intent(CHILD, DEVICE, "lock")
+        clock[0] = datetime(2026, 11, day + 1, 1, 0)
+        assert coordinator._intents_for(CHILD)["devices"] == {DEVICE: "lock"}
+        clock[0] = datetime(2026, 11, day + 1, 8, 0)
+        assert coordinator._intents_for(CHILD)["devices"] == {}
 
 
 def test_a_strict_mode_lock_is_carried_over_one_night_only(monkeypatch) -> None:

@@ -903,9 +903,6 @@
 		"notification_lock_bypassed_count": {
 			"message": "Desbloqueado {count} veces hoy, el modo estricto anuló cada desbloqueo. El último a las {time}."
 		},
-		"notification_lock_bypassed_gave_up": {
-			"message": "El modo estricto se rindió tras {tries} intentos: el dispositivo puede quedar desbloqueado hasta que cambie el estado."
-		},
 		"notification_lock_bypassed_slowed": {
 			"message": "El desbloqueo resiste {tries} intentos: el modo estricto lo sigue anulando cada {minutes} min hasta que termine la restricción."
 		}

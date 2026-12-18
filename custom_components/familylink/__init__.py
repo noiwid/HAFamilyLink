@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -55,7 +55,7 @@ from .const import (
 from .app_pause import async_remove_app_pause_services, async_setup_app_pause_services
 from .card import async_register_card
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import child_of_device, devices_not_listed_yet, time_limit_device_ids
+from .devices import child_of_device, devices_not_listed_yet, listed_devices, time_limit_device_ids
 from .permissions import async_register_guarded_service
 from .website_services import async_remove_website_services, async_setup_website_services
 from .exceptions import FamilyLinkException, NetworkError
@@ -311,6 +311,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 		entry.async_create_background_task(
 			hass, coordinator._async_enforce_strict_mode(coordinator.data), "familylink strict mode first pass"
 		)
+
+		# Entities are built once, here: a device Google lists later (back online
+		# after weeks, or missed by a failed read at start) needs a reload
+		built = listed_devices(coordinator.data)
+
+		@callback
+		def _reload_for_new_device() -> None:
+			new = listed_devices(coordinator.data) - built
+			if new:
+				built.update(new)
+				_LOGGER.info("Google lists %d new Family Link child or device, reloading to add it", len(new))
+				hass.config_entries.async_schedule_reload(entry.entry_id)
+
+		entry.async_on_unload(coordinator.async_add_listener(_reload_for_new_device))
 
 		# Register services
 		await async_setup_services(hass, coordinator)

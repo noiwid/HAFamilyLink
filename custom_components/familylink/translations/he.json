@@ -903,9 +903,6 @@
 		"notification_lock_bypassed_count": {
 			"message": "בוטלה הנעילה {count} פעמים היום, המצב המחמיר ביטל כל שחרור. האחרון בשעה {time}."
 		},
-		"notification_lock_bypassed_gave_up": {
-			"message": "המצב המחמיר ויתר אחרי {tries} ניסיונות: המכשיר עשוי להישאר פתוח עד שהמצב ישתנה."
-		},
 		"notification_lock_bypassed_slowed": {
 			"message": "השחרור עומד בפני {tries} ניסיונות: המצב המחמיר ממשיך לבטל אותו כל {minutes} דק' עד סוף ההגבלה."
 		}

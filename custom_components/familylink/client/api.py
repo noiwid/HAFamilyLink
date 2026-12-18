@@ -2198,12 +2198,12 @@ class FamilyLinkClient:
 			session = await self._get_session()
 			cookie_header = self._get_cookie_header()
 
-			# Use POST with $httpMethod=DELETE query parameter (Google API convention)
+			# A real DELETE: Google answers 404 to a POST with $httpMethod=DELETE
 			self._validate_id(override_id, "override_id")
-			url = self._people_url(account_id, f"timeLimitOverride/{override_id}") + "?$httpMethod=DELETE"
+			url = self._people_url(account_id, f"timeLimitOverride/{override_id}")
 			_LOGGER.debug(f"Cancelling time bonus override {override_id} for account {account_id}")
 
-			async with session.post(
+			async with session.delete(
 				url,
 				headers={
 					"Content-Type": "application/json+protobuf",
@@ -2364,8 +2364,12 @@ class FamilyLinkClient:
 					return False
 
 			# Step 2: post the per-day override. Bedtime overrides reference
-			# the day via the opaque CAEQxx day_code (NOT a [weekday, uuid]
-			# tuple like schooltime — see GOOGLE_FAMILY_LINK_API_ANALYSIS.md).
+			# the day via the weekly slot id (NOT a [weekday, uuid] tuple like
+			# schooltime, see GOOGLE_FAMILY_LINK_API_ANALYSIS.md): CAEQxx on
+			# most accounts, account-specific on others (issue #288).
+			day_code = await self._async_get_weekly_bedtime_slot_id(
+				account_id, weekday, session, cookie_header,
+			) or day_code
 			action = 2 if enable else 1
 			override_payload = json.dumps([
 				None,
@@ -2905,13 +2909,12 @@ class FamilyLinkClient:
 			cookie_header = self._get_cookie_header()
 			self._validate_id(override_uuid, "override_uuid")
 			url = self._people_url(account_id, f"timeLimitOverride/{override_uuid}")
-			async with session.post(
+			async with session.delete(
 				url,
 				headers={
 					"Content-Type": "application/json+protobuf",
 					"Cookie": cookie_header,
 				},
-				params={"$httpMethod": "DELETE"},
 			) as response:
 				if response.status != 200:
 					response_text = await response.text()
@@ -3496,17 +3499,15 @@ class FamilyLinkClient:
 			if day not in self._DAY_CODES:
 				raise ValueError(f"Invalid day: {day}. Must be 1-7 (Monday-Sunday)")
 
-			day_code = self._DAY_CODES[day]
+			# Slot ids are account-specific (CAEQ*, CAM* or UUID): prefer the id
+			# resolved from the live schedule, for today's override too (Google
+			# accepts the static code there without applying it, issue #288), and
+			# fall back to the static code only when the lookup fails (issue #135).
+			day_code = await self._async_get_weekly_bedtime_slot_id(
+				account_id, day, session, cookie_header,
+			) or self._DAY_CODES[day]
 
 			if scope == "weekly":
-				# Slot ids are account-specific (CAEQ* vs CAM* families); prefer
-				# the id resolved from the live schedule and fall back to the
-				# static code only when the lookup fails (issue #135).
-				slot_id = await self._async_get_weekly_bedtime_slot_id(
-					account_id, day, session, cookie_header,
-				)
-				if slot_id:
-					day_code = slot_id
 				# Edit the recurring weekly schedule slot for this day. Sending a
 				# single day merges into the existing schedule server-side (other
 				# days keep their hours). This is the payload the web app sends
@@ -3741,14 +3742,13 @@ class FamilyLinkClient:
 		else:
 			block = [None, None, None, update_rows]
 		payload = json.dumps([None, account_id, [block, None, None, None, []], None, [1]])
-		async with session.post(
+		async with session.put(
 			self._people_url(account_id, "timeLimit:update"),
 			headers={
 				"Content-Type": "application/json+protobuf",
 				"Cookie": cookie_header,
 			},
 			data=payload,
-			params={"$httpMethod": "PUT"},
 		) as response:
 			if response.status != 200:
 				_LOGGER.error(
@@ -3814,14 +3814,13 @@ class FamilyLinkClient:
 						None,
 						[1],
 					])
-					async with session.post(
+					async with session.put(
 						self._people_url(account_id, "timeLimit:update"),
 						headers={
 							"Content-Type": "application/json+protobuf",
 							"Cookie": cookie_header,
 						},
 						data=payload,
-						params={"$httpMethod": "PUT"},
 					) as response:
 						if response.status != 200:
 							_LOGGER.error(
@@ -4359,6 +4358,11 @@ class FamilyLinkClient:
 				# only one posted today speaks for today (as for school time, #231)
 				since_ms = int(dt_util.start_of_local_day().timestamp() * 1000)
 				if today_day_code and isinstance(data, list):
+					# The account's own slot id names the day too (issue #288)
+					today_codes = {
+						today_day_code,
+						self._find_weekly_bedtime_slot_id(data, dt_util.now().isoweekday()),
+					}
 					latest_ts = -1
 					latest_action = None
 					for element in data:
@@ -4372,15 +4376,14 @@ class FamilyLinkClient:
 								(
 									p for p in item
 									if isinstance(p, list) and len(p) == 4
-									and isinstance(p[3], str) and p[3].startswith("CAEQ")
+									and isinstance(p[3], str) and p[3] in today_codes
 								),
 								None,
 							)
 							if override_payload is None:
 								continue
 							action = override_payload[0]
-							code = override_payload[3]
-							if code != today_day_code or action not in (1, 2):
+							if action not in (1, 2):
 								continue
 							# Override timestamp at item[1] (epoch ms as string).
 							try:
@@ -4448,7 +4451,7 @@ class FamilyLinkClient:
 							f"(weekly was {school_time_enabled})"
 						)
 
-				_LOGGER.info(
+				_LOGGER.debug(
 					f"Time limit rules: bedtime_enabled={bedtime_enabled} (rule_id={bedtime_rule_id}, {len(bedtime_schedule)} schedules), "
 					f"bedtime_enabled_today={bedtime_enabled_today}, "
 					f"school_time_enabled={school_time_enabled} (rule_id={schooltime_rule_id}, {len(school_time_schedule)} schedules), "
