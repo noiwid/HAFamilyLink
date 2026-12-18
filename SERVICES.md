@@ -454,7 +454,7 @@ Patterns: a website `www.example.com`, a domain wildcard `*.example.com` or `*.e
 
 | Service | Fields | Notes |
 |---|---|---|
-| `familylink.get_sites` | `entity_id` or `child_id` | Response only: `filter_level`, `approved`, `blocked` (every entry, including ones added in the app) |
+| `familylink.get_sites` | `entity_id` or `child_id` | Response only: `filter_level`, `approved`, `blocked` (every entry, including ones added in the app), and `from_list`, the blocked entries a `sync_site_list` list added and still tracks (`from_list_by_url`: the same, per list URL), so the ones a parent added by hand are the rest |
 | `familylink.block_site` / `familylink.allow_site` | `entity_id` or `child_id`, `sites` (list) | Optional response: `covered`, inserts Google skipped because an existing entry already covers them |
 | `familylink.remove_site` | `entity_id` or `child_id`, `sites` (list) | Removes from either list, whoever added the entry. Response: `removed`, `not_listed` |
 | `familylink.set_filter_level` | `entity_id` or `child_id`, `filter_level` (`approved_only` or `filtered`) | Switches the Chrome web filter between the approved sites only (the allow list) and every site with Google's explicit-content filter, the "Filters" choice of the app. Also a `select.<child>_web_filter` entity. Response: `filter_level` |
