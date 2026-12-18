@@ -164,9 +164,8 @@ async def async_setup_website_services(hass: HomeAssistant, coordinator: Any) ->
 		async with store_lock:
 			synced = (await store.async_load() or {}).get(child_id, {})
 		blocked = set(lists.get("blocked") or [])
-		by_url = {url: sorted(set(patterns) & blocked) for url, patterns in synced.items()}
-		from_list = sorted({p for patterns in by_url.values() for p in patterns})
-		return {"child_id": child_id, **lists, "from_list": from_list, "from_list_by_url": by_url}
+		from_list = sorted({p for patterns in synced.values() for p in patterns if p in blocked})
+		return {"child_id": child_id, **lists, "from_list": from_list}
 
 	async def handle_set_filter_level(call: ServiceCall) -> ServiceResponse:
 		child_id = _resolve_child(hass, call)

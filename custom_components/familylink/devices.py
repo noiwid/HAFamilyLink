@@ -72,21 +72,23 @@ def child_of_device(data: dict[str, Any] | None, device_id: str) -> str | None:
 	return None
 
 
-def listed_devices(data: dict[str, Any] | None) -> set[tuple[str | None, str | None]]:
-	"""(child id, device id) of every device Google lists, plus (child id, None) per child."""
-	listed: set[tuple[str | None, str | None]] = set()
-	for child in (data or {}).get("children_data", []):
-		child_id = child.get("child_id")
-		listed.add((child_id, None))
-		listed.update((child_id, device.get("id")) for device in child.get("devices") or [])
-		listed.update((child_id, device_id) for device_id in child.get("devices_time_data") or {})
-	return listed
+def devices_with_entities(data: dict[str, Any] | None) -> set[tuple[str | None, str | None]]:
+	"""What the platforms build entities for: (child id, device id) per device, (child id, None) per child."""
+	return {
+		(child.get("child_id"), device_id)
+		for child in (data or {}).get("children_data", [])
+		for device_id in (None, *(device.get("id") for device in child.get("devices") or []))
+	}
 
 
 def device_is_listed(data: dict[str, Any] | None, child_id: str, device_id: str) -> bool:
 	"""False once Google dropped the device (about 30 days offline): it refuses every command to it."""
-	listed = listed_devices(data)
-	return (child_id, device_id) in listed or (child_id, None) not in listed
+	children = [c for c in (data or {}).get("children_data", []) if c.get("child_id") == child_id]
+	return not children or any(
+		device_id in (child.get("devices_time_data") or {})
+		or any(device.get("id") == device_id for device in child.get("devices") or [])
+		for child in children
+	)
 
 
 def devices_not_listed_yet(data: dict[str, Any] | None, device_ids: Iterable[str]) -> list[str]:

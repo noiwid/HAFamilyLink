@@ -55,7 +55,7 @@ from .const import (
 from .app_pause import async_remove_app_pause_services, async_setup_app_pause_services
 from .card import async_register_card
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import child_of_device, devices_not_listed_yet, listed_devices, time_limit_device_ids
+from .devices import child_of_device, devices_not_listed_yet, devices_with_entities, time_limit_device_ids
 from .permissions import async_register_guarded_service
 from .website_services import async_remove_website_services, async_setup_website_services
 from .exceptions import FamilyLinkException, NetworkError
@@ -312,19 +312,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 			hass, coordinator._async_enforce_strict_mode(coordinator.data), "familylink strict mode first pass"
 		)
 
-		# Entities are built once, here: a device Google lists later (back online
-		# after weeks, or missed by a failed read at start) needs a reload
-		built = listed_devices(coordinator.data)
-
-		@callback
-		def _reload_for_new_device() -> None:
-			new = listed_devices(coordinator.data) - built
-			if new:
-				built.update(new)
-				_LOGGER.info("Google lists %d new Family Link child or device, reloading to add it", len(new))
-				hass.config_entries.async_schedule_reload(entry.entry_id)
-
-		entry.async_on_unload(coordinator.async_add_listener(_reload_for_new_device))
+		_reload_for_new_devices(hass, entry, coordinator)
 
 		# Register services
 		await async_setup_services(hass, coordinator)
@@ -349,6 +337,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 			raise ConfigEntryNotReady(f"Failed to connect: {err}") from err
 		_LOGGER.debug("Unexpected error setting up Family Link, will retry: %s", err)
 		raise ConfigEntryNotReady(f"Unexpected error: {err}") from err
+
+
+def _reload_for_new_devices(hass: HomeAssistant, entry: ConfigEntry, coordinator: FamilyLinkDataUpdateCoordinator) -> None:
+	"""Reload the entry when Google lists a device without entities.
+
+	Entities are built once, at setup: a device back online after weeks, or
+	missed by a failed read at start, would stay without them.
+	"""
+	built = devices_with_entities(coordinator.data)
+
+	@callback
+	def _check() -> None:
+		new = devices_with_entities(coordinator.data) - built
+		if new:
+			built.update(new)
+			_LOGGER.info("Google lists %d new Family Link child or device, reloading to add it", len(new))
+			hass.config_entries.async_schedule_reload(entry.entry_id)
+
+	entry.async_on_unload(coordinator.async_add_listener(_check))
 
 
 async def async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
+from custom_components.familylink import _reload_for_new_devices
 from custom_components.familylink.button import FamilyLinkTimeBonusButton, RingDeviceButton
-from custom_components.familylink.devices import listed_devices
+from custom_components.familylink.devices import devices_with_entities
 from custom_components.familylink.switch import FamilyLinkDeviceSwitch
 
 CHILD = "child-1"
@@ -38,6 +40,23 @@ def test_a_child_missing_from_the_data_says_nothing_about_its_devices():
 	assert all(entity.available for entity in _entities(coordinator))
 
 
-def test_listed_devices():
-	assert listed_devices(None) == set()
-	assert listed_devices(_coordinator(["a"], ["b"]).data) == {(CHILD, None), (CHILD, "a"), (CHILD, "b")}
+def test_a_device_that_appears_after_setup_reloads_the_entry_once():
+	assert devices_with_entities(None) == set()
+	hass, entry = MagicMock(), SimpleNamespace(entry_id="entry", async_on_unload=MagicMock())
+	# apps and usage failed at start: the phone has time limits, but no entity was built for it
+	coordinator = _coordinator(limits=["phone"])
+	coordinator.async_add_listener = MagicMock()
+	_reload_for_new_devices(hass, entry, coordinator)
+	check = coordinator.async_add_listener.call_args.args[0]
+	check()
+	hass.config_entries.async_schedule_reload.assert_not_called()
+	coordinator.data = _coordinator(devices=["phone"], limits=["phone"]).data
+	check()
+	check()
+	hass.config_entries.async_schedule_reload.assert_called_once_with("entry")
+	# dropped, then back: its entities still exist, nothing to rebuild
+	coordinator.data = _coordinator().data
+	check()
+	coordinator.data = _coordinator(devices=["phone"]).data
+	check()
+	hass.config_entries.async_schedule_reload.assert_called_once()
