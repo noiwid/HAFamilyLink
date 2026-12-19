@@ -888,6 +888,15 @@
 		}
 	},
 	"exceptions": {
+		"auth_source_detected": {
+			"message": "Gedetecteerde authenticatieserver"
+		},
+		"auth_source_file": {
+			"message": "Lokaal bestand (/share/familylink/)"
+		},
+		"auth_source_manual": {
+			"message": "Handmatig opgegeven authenticatieserver"
+		},
 		"notification_auth_title": {
 			"message": "Google Family Link - Aanmelden vereist"
 		},

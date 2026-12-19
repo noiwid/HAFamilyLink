@@ -888,6 +888,15 @@
 		}
 	},
 	"exceptions": {
+		"auth_source_detected": {
+			"message": "Detected authentication server"
+		},
+		"auth_source_file": {
+			"message": "Local file (/share/familylink/)"
+		},
+		"auth_source_manual": {
+			"message": "Manual authentication server"
+		},
 		"notification_auth_title": {
 			"message": "Google Family Link - Authentication required"
 		},
