@@ -326,11 +326,14 @@ def test_the_saved_copy_leaves_out_profiles_and_positions() -> None:
     data = {
         "family_members": [{"userId": "1", "profile": {"displayName": "Alex"}}],
         "supervised_children": [{"userId": "2", "profile": {"displayName": "Kim", "email": "kim@example.com"}}],
-        "children_data": [{"child_id": "2", "devices": [], "location": {"latitude": 1.0, "longitude": 2.0}}],
+        "children_data": [{
+            "child_id": "2", "devices": [], "location": {"latitude": 1.0, "longitude": 2.0},
+            "child": {"profile": {"email": "kim@example.com"}},
+        }],
     }
     saved = coordinator_module.FamilyLinkDataUpdateCoordinator._last_data_payload(data)["data"]
     assert "family_members" not in saved and "example.com" not in str(saved)
-    assert saved["children_data"] == [{"child_id": "2", "devices": [], "location": None}]
+    assert saved["children_data"] == [{"child_id": "2", "devices": [], "location": None, "child": None}]
     # The live data is untouched
     assert data["children_data"][0]["location"] == {"latitude": 1.0, "longitude": 2.0}
 

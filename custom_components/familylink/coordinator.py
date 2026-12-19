@@ -437,7 +437,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		# e-mail, picture) and the children's last positions are left out of the file.
 		saved = {key: value for key, value in data.items() if key not in ("family_members", "supervised_children")}
 		saved["children_data"] = [
-			{**child, "location": None} if isinstance(child, dict) else child
+			{**child, "location": None, "child": None} if isinstance(child, dict) else child
 			for child in data.get("children_data") or []
 		]
 		return {"saved_at": dt_util.now().isoformat(), "data": saved}
