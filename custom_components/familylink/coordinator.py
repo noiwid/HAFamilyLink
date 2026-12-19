@@ -566,7 +566,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				# _async_update_data keeps _last_known_data instead of blanking
 				# every child's entities and overwriting the cache with nothing.
 				raise FamilyLinkException("Family members read returned no supervised children")
-			_LOGGER.warning("No supervised children found — entities will not be created. Check your Family Link account configuration.")
+			_LOGGER.warning("No supervised children found: entities will not be created. Check your Family Link account configuration.")
 
 		# Fetch the children together, a few at a time: one after the other, a
 		# family of three took three times one child's round trips
@@ -653,7 +653,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		except Exception as err:
 			self._fetch_failed(f"Failed to fetch apps and usage data for {child_name}", err)
 			# Try to recover apps_usage_data from last known data cache.
-			# Note: deviceInfo is intentionally left out here — the cached
+			# Note: deviceInfo is intentionally left out here: the cached
 			# child stores already-parsed `devices`, not raw deviceInfo, so
 			# we restore the device list directly below (cached_devices)
 			# rather than re-deriving it from an empty deviceInfo (which
@@ -702,8 +702,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		downtime_unlimited_apps = None
 		# Today-effective bedtime state derived from the per-day type-9
 		# override in the timeLimit response (issue #113). This is the
-		# authoritative source for the bedtime switch — it reflects the
-		# "Only today" override Google actually applies — and takes
+		# authoritative source for the bedtime switch (it reflects the
+		# "Only today" override Google actually applies) and takes
 		# precedence over the appliedTimeLimits heuristic below.
 		bedtime_enabled_today_from_rules = None
 		school_time_enabled_today_from_rules = None
@@ -760,7 +760,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		# Fetch applied time limits (lock states and per-device time data)
 		device_lock_states = {}
 		devices_time_data = {}
-		# Today-effective flags from appliedTimeLimits — combine the weekly
+		# Today-effective flags from appliedTimeLimits: they combine the weekly
 		# policy with any daily override that's been posted. The switches
 		# read these instead of the weekly revisions so they reflect what
 		# Google actually applies on the child device right now (issue #114).
@@ -1013,7 +1013,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"app_usage_sessions": apps_usage_data.get("appUsageSessions", []) if apps_usage_data else [],
 			"bedtime_enabled": bedtime_enabled,
 			"school_time_enabled": school_time_enabled,
-			# Effective state for today (issue #114) — read from
+			# Effective state for today (issue #114), read from
 			# appliedTimeLimits, which already merges weekly policy with
 			# daily overrides. The switches use these instead of the
 			# weekly-only revisions above.
