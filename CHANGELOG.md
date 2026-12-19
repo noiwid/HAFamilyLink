@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Tamper protection: the per-child switch survives a crash.** Its state was only kept in Home Assistant's restore data, written every 15 minutes; it is now written when the switch is set.
 - **A device whose limits Google has not answered for 15 minutes is unknown instead of usable.** Once the last values had expired, an unlocked device read usable in the middle of a bedtime. Its switch now reads unknown and can still lock it; a locked device keeps its lock.
 - **Screen time by device during a Google error.** `by_device` lost the device names and the devices at 0 min for one refresh.
-- **The children's names are shortened in the log** (`M***`), alone or inside a device name: logs are often pasted in public issues.
+- **The children's names are shortened in the log** (`M***`), alone or inside a device name: logs are often pasted in public issues. Entity ids are left as they are.
 - **A device Google no longer lists is shown as such.** Google drops a device that has been offline for about 30 days and refuses every command to it. Its lock switch, bonus buttons and ring button are now unavailable instead of failing, and the card says why instead of asking to choose a phone or tablet.
 - **A device that appears after the start is added on its own.** A device back online after weeks, or missed because Google failed while Home Assistant was starting, needed a manual reload of the integration.
 - No more warning at every refresh for a child without a location device (#290, thanks to @theSiegs).

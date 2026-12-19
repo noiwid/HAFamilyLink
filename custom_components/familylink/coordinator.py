@@ -805,7 +805,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# Try to recover from last known data cache
 			if cached_child:
 				applied_today = self._day_cache(child_id, "applied", cached_today)
-				applied_limits_stale = not applied_today
+				# By age alone: the day's values end at midnight, what is known of the device does not
+				read_at = self.__dict__.get("_read_at", {}).get(f"{child_id}:applied")
+				applied_limits_stale = read_at is None or dt_util.now() - read_at > LAST_KNOWN_DATA_MAX_AGE
 				devices_time_data = applied_today.get("devices_time_data", {})
 				# Without it every device would read unlocked for this poll
 				if not locks_unknown:

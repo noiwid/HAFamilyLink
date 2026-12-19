@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 from custom_components.familylink import _reload_for_new_devices
 from custom_components.familylink.button import FamilyLinkTimeBonusButton, RingDeviceButton
@@ -49,6 +49,18 @@ def test_a_device_whose_limits_could_not_be_read_for_long_is_not_shown_usable():
 	sensor = BedtimeActiveBinarySensor.__new__(BedtimeActiveBinarySensor)
 	sensor.coordinator, sensor._child_id, sensor._device_id = coordinator, CHILD, "tablet"
 	assert not sensor.available
+
+
+async def test_toggling_an_unknown_device_locks_it():
+	"""Home Assistant's toggle turns on whatever is not on: it would unlock a device that may be in its bedtime."""
+	child = {"child_id": CHILD, "devices": [{"id": "tablet", "locked": False}], "applied_limits_stale": True}
+	switch = next(_entities(SimpleNamespace(last_update_success=True, data={"children_data": [child]})))
+	switch.async_turn_off, switch.async_turn_on = AsyncMock(), AsyncMock()
+
+	await switch.async_toggle()
+
+	switch.async_turn_off.assert_awaited_once()
+	switch.async_turn_on.assert_not_awaited()
 
 
 def test_a_child_missing_from_the_data_says_nothing_about_its_devices():

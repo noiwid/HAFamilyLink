@@ -99,6 +99,21 @@ async def test_a_failed_read_does_not_serve_yesterday_as_today(cached_at: timede
     assert child["devices_time_data"] == (LAST_KNOWN["children_data"][0]["devices_time_data"] if served else {})
 
 
+async def test_one_failed_read_right_after_midnight_does_not_make_the_device_unknown(freezer) -> None:
+    """Read at 23:59:50, a 503 at 00:00:20: yesterday's time data goes, the device is not unknown for that."""
+    midnight = dt_util.start_of_local_day()
+    freezer.move_to(midnight - timedelta(seconds=10))
+    coordinator = _coordinator()
+    coordinator._last_known_at = dt_util.now()
+    coordinator._read_at = {f"{CHILD_ID}:applied": dt_util.now()}
+    freezer.move_to(midnight + timedelta(seconds=20))
+
+    child = (await coordinator._async_fetch_data())["children_data"][0]
+
+    assert child["devices_time_data"] == {}
+    assert child["applied_limits_stale"] is False
+
+
 async def test_a_read_failing_for_long_is_not_kept_fresh_by_the_others() -> None:
     """The other reads succeed and renew the cache every minute: the reads of the day failing for 20 min still lose their values."""
     coordinator = _coordinator()

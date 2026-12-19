@@ -266,6 +266,13 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
 		return attributes
 
+	async def async_toggle(self, **kwargs: Any) -> None:
+		"""Lock when the state is unknown: a toggle must not unlock a device that may be restricted."""
+		if self.is_on is None:
+			await self.async_turn_off()
+		else:
+			await super().async_toggle(**kwargs)
+
 	async def _async_control(self, action: str) -> bool:
 		"""Lock or unlock through the coordinator; an expired session is an error the parent can read."""
 		try:
