@@ -888,6 +888,15 @@
 		}
 	},
 	"exceptions": {
+		"auth_source_detected": {
+			"message": "Wykryty serwer uwierzytelniania"
+		},
+		"auth_source_file": {
+			"message": "Plik lokalny (/share/familylink/)"
+		},
+		"auth_source_manual": {
+			"message": "Serwer uwierzytelniania podany ręcznie"
+		},
 		"notification_auth_title": {
 			"message": "Google Family Link - Wymagane logowanie"
 		},

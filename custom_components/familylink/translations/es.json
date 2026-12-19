@@ -888,6 +888,15 @@
 		}
 	},
 	"exceptions": {
+		"auth_source_detected": {
+			"message": "Servidor de autenticación detectado"
+		},
+		"auth_source_file": {
+			"message": "Archivo local (/share/familylink/)"
+		},
+		"auth_source_manual": {
+			"message": "Servidor de autenticación indicado manualmente"
+		},
 		"notification_auth_title": {
 			"message": "Google Family Link - Inicio de sesión necesario"
 		},

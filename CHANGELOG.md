@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- **The setup form names the authentication source in the language of Home Assistant** (detected server, local file, manual server), in the seven languages of the integration. Polish wording from @siwybug (#282).
+
 ## [2.11.0] - 2026-12-19
 
 ### Added

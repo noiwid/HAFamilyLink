@@ -888,6 +888,15 @@
 		}
 	},
 	"exceptions": {
+		"auth_source_detected": {
+			"message": "שרת אימות שזוהה"
+		},
+		"auth_source_file": {
+			"message": "קובץ מקומי (/share/familylink/)"
+		},
+		"auth_source_manual": {
+			"message": "שרת אימות שהוזן ידנית"
+		},
 		"notification_auth_title": {
 			"message": "Google Family Link - נדרשת התחברות"
 		},

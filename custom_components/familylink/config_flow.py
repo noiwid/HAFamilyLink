@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.selector import (
 	TextSelector,
 	TextSelectorConfig,
@@ -316,14 +317,13 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 			vol.Optional(CONF_LOCK_KEEPS_ALLOWED_APPS, default=DEFAULT_LOCK_KEEPS_ALLOWED_APPS): bool,
 		})
 
-		# Add description about detected source
-		description_placeholders = {}
-		if self._detected_source in {"api", "managed_addon"}:
-			description_placeholders["auth_source"] = "Detected authentication server"
-		elif self._detected_source == "file":
-			description_placeholders["auth_source"] = "Local file (/share/familylink/)"
-		else:
-			description_placeholders["auth_source"] = "Manual authentication server"
+		# Where the session comes from, said in the language of Home Assistant (English when it has none)
+		key = {"api": "detected", "managed_addon": "detected", "file": "file"}.get(self._detected_source, "manual")
+		full_key = f"component.{DOMAIN}.exceptions.auth_source_{key}.message"
+		source = None
+		for language in dict.fromkeys((self.hass.config.language, "en")):
+			source = source or (await async_get_translations(self.hass, language, "exceptions", {DOMAIN})).get(full_key)
+		description_placeholders = {"auth_source": source or key}
 
 		return self.async_show_form(
 			step_id="configure",
