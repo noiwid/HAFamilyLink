@@ -56,6 +56,9 @@ def _coordinator() -> FamilyLinkDataUpdateCoordinator:
     coordinator.client = client
     coordinator._last_known_data = LAST_KNOWN
     coordinator._last_known_at = dt_util.now()
+    # A coordinator that has run: its lock states were read from Google (test_fast_start
+    # covers a start from the saved copy, whose lock states are never served)
+    coordinator._locks_read = {CHILD_ID}
     coordinator._location_tracking_enabled = True
     coordinator._pending_lock_states = {}
     coordinator._pending_time_limit_states = {}
@@ -90,9 +93,25 @@ async def test_a_failed_read_does_not_serve_yesterday_as_today(cached_at: timede
     assert child["school_time_enabled_today"] is (True if served else None)
     # What does not depend on the day is kept whatever its age: a cleared
     # position fires zone automations, a lock read as lifted fires relocks
+    assert child["applied_limits_stale"] is not served
     assert child["location"] == HOME
     assert [d["locked"] for d in child["devices"]] == [True]
     assert child["devices_time_data"] == (LAST_KNOWN["children_data"][0]["devices_time_data"] if served else {})
+
+
+async def test_one_failed_read_right_after_midnight_does_not_make_the_device_unknown(freezer) -> None:
+    """Read at 23:59:50, a 503 at 00:00:20: yesterday's time data goes, the device is not unknown for that."""
+    midnight = dt_util.start_of_local_day()
+    freezer.move_to(midnight - timedelta(seconds=10))
+    coordinator = _coordinator()
+    coordinator._last_known_at = dt_util.now()
+    coordinator._read_at = {f"{CHILD_ID}:applied": dt_util.now()}
+    freezer.move_to(midnight + timedelta(seconds=20))
+
+    child = (await coordinator._async_fetch_data())["children_data"][0]
+
+    assert child["devices_time_data"] == {}
+    assert child["applied_limits_stale"] is False
 
 
 async def test_a_read_failing_for_long_is_not_kept_fresh_by_the_others() -> None:
@@ -119,6 +138,35 @@ async def test_screen_time_from_old_cached_sessions_is_not_served() -> None:
     child = (await coordinator._async_fetch_data())["children_data"][0]
 
     assert child.get("screen_time") is None
+
+
+async def test_a_failed_apps_and_usage_read_keeps_the_screen_time_as_it_was() -> None:
+    """Computed again without the device list, by_device lost the names and the devices at 0 min."""
+    coordinator = _coordinator()
+    coordinator.client.async_get_apps_and_usage = AsyncMock(side_effect=NetworkError("503"))
+    screen_time = {"total_seconds": 600, "device_screen_time": {DEVICE_ID: {"name": "Phone"}, "tablet": {"name": "Tablet"}}}
+    coordinator._last_known_data = {"children_data": [{**LAST_KNOWN["children_data"][0], "screen_time": screen_time}]}
+
+    child = (await coordinator._async_fetch_data())["children_data"][0]
+
+    assert child["screen_time"] is screen_time
+    coordinator.client.async_get_daily_screen_time.assert_not_awaited()
+
+
+def test_children_names_are_shortened_in_the_log(caplog) -> None:
+    """Logs are pasted in public issues: a first name, alone or in a device name, is not written out."""
+    import logging
+
+    from custom_components.familylink.coordinator import _LOGGER, _NAME_MASK
+
+    _NAME_MASK.add(["Zoé Dupont", None, "X"])
+    caplog.set_level(logging.INFO)
+    _LOGGER.info("Locking %s for child %s", "Galaxy de Zoé", "Zoé Dupont")
+    _LOGGER.info("Zoélie and X keep their names, %d apps", 3)
+
+    assert [r.getMessage() for r in caplog.records] == [
+        "Locking Galaxy de Z*** for child Z***", "Zoélie and X keep their names, 3 apps",
+    ]
 
 
 async def test_a_failed_apps_and_usage_read_keeps_the_cached_devices() -> None:

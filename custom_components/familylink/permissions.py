@@ -81,6 +81,29 @@ def _refuse_unlisted(hass: HomeAssistant, user: Any, context: Any, action: str) 
 
 
 async def async_check_entity_action(entity: Any) -> None:
+	"""Raise unless the user behind this entity action may control Family Link and the data is fresh.
+
+	Right after a start from the saved data, the action waits for the first
+	refresh (see async_wait_fresh_data).
+	"""
+	await _async_check_entity_user(entity)
+	if (wait := getattr(getattr(entity, "coordinator", None), "async_wait_fresh", None)) is not None:
+		await wait()
+
+
+async def async_wait_fresh_data(hass: HomeAssistant) -> None:
+	"""Wait until every Family Link entry has Google's data, not only the copy saved before the start.
+
+	An action decided on the saved copy could undo what changed while Home
+	Assistant was stopped (a lock, a pause): it waits for the first refresh,
+	then fails (HomeAssistantError) instead of acting on old data.
+	"""
+	for coordinator in list(hass.data.get(DOMAIN, {}).values()):
+		if (wait := getattr(coordinator, "async_wait_fresh", None)) is not None:
+			await wait()
+
+
+async def _async_check_entity_user(entity: Any) -> None:
 	"""Raise Unauthorized unless the user behind this entity action may control Family Link.
 
 	Home Assistant sets the context of the service call on the entity right
@@ -188,6 +211,7 @@ def async_register_guarded_service(
 	@wraps(handler)
 	async def guarded(call: ServiceCall) -> Any:
 		await async_verify_service_call(hass, call)
+		await async_wait_fresh_data(hass)
 		return await handler(call)
 
 	hass.services.async_register(domain, service, guarded, schema=schema, supports_response=supports_response)

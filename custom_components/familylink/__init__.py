@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
 import voluptuous as vol
 from homeassistant.util import dt as dt_util
 
@@ -54,7 +55,7 @@ from .const import (
 )
 from .app_pause import async_remove_app_pause_services, async_setup_app_pause_services
 from .card import async_register_card
-from .coordinator import FamilyLinkDataUpdateCoordinator
+from .coordinator import LAST_DATA_STORE_VERSION, FamilyLinkDataUpdateCoordinator
 from .devices import child_of_device, devices_not_listed_yet, devices_with_entities, time_limit_device_ids
 from .permissions import async_register_guarded_service
 from .website_services import async_remove_website_services, async_setup_website_services
@@ -294,8 +295,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 		# Today's strict mode decisions survive a restart
 		await coordinator.async_load_strict_intents()
 
-		# Perform initial data fetch
-		await coordinator.async_config_entry_first_refresh()
+		# Start from the data saved at the last stop when there is some: the
+		# entities are created right away, unavailable, and the first refresh
+		# runs in the background (Google took 10 to 40 s to answer every read,
+		# all that time Home Assistant's start waited). Otherwise wait for it.
+		restored = await coordinator.async_restore_last_data()
+		if restored:
+			# Only the cookies, read from the add-on: actions can reach Google
+			# as soon as the first refresh has brought fresh data
+			await coordinator.async_setup_client()
+		else:
+			await coordinator.async_config_entry_first_refresh()
 
 		# Store coordinator in hass data
 		hass.data.setdefault(DOMAIN, {})
@@ -306,11 +316,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 		# Forward setup to platforms
 		await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-		# The strict mode switches are restored: the pass the first refresh
-		# skipped runs now, not one update interval later
-		entry.async_create_background_task(
-			hass, coordinator._async_enforce_strict_mode(coordinator.data), "familylink strict mode first pass"
-		)
+		if not restored:
+			# The strict mode switches are restored: the pass the first refresh
+			# skipped runs now, not one update interval later
+			entry.async_create_background_task(
+				hass, coordinator._async_enforce_strict_mode(coordinator.data), "familylink strict mode first pass"
+			)
 
 		_reload_for_new_devices(hass, entry, coordinator)
 
@@ -324,6 +335,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 			await async_register_card(hass)
 		except Exception:  # noqa: BLE001
 			_LOGGER.exception("Could not register the Family Link dashboard card")
+
+		if restored:
+			# The switches are restored by now: strict mode runs on the fresh data
+			# this refresh brings, never on the saved copy
+			entry.async_create_background_task(hass, coordinator.async_refresh(), "familylink first refresh")
 
 		_LOGGER.info("Successfully set up Family Link integration")
 		return True
@@ -352,6 +368,8 @@ def _reload_for_new_devices(hass: HomeAssistant, entry: ConfigEntry, coordinator
 		new = devices_with_entities(coordinator.data) - built
 		if new:
 			built.update(new)
+			if getattr(coordinator, "layout_reload_planned", False):
+				return  # the first refresh after a fast start reloads once the new copy is saved
 			_LOGGER.info("Google lists %d new Family Link child or device, reloading to add it", len(new))
 			hass.config_entries.async_schedule_reload(entry.entry_id)
 
@@ -1259,6 +1277,11 @@ async def async_setup_services(hass: HomeAssistant, coordinator: FamilyLinkDataU
 	)
 
 	_LOGGER.debug("Family Link services registered")
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+	"""Delete the data saved for a fast start of this entry."""
+	await Store(hass, LAST_DATA_STORE_VERSION, f"{DOMAIN}.{entry.entry_id}.last_data").async_remove()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

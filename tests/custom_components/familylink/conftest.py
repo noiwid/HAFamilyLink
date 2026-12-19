@@ -2,11 +2,26 @@
 
 from __future__ import annotations
 
+import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+
+if sys.platform == "win32":
+    # Running the tests on Windows. Home Assistant looks for "custom_components/" in frame paths: with backslashes the
+    # integration is not found, and a usage it only warns a custom integration about raises
+    from homeassistant.helpers import frame
+
+    _report_usage = frame.report_usage
+
+    def _report_usage_on_windows(what, *args, **kwargs):
+        if "relies on ContextVar" in what:
+            return None
+        return _report_usage(what, *args, **kwargs)
+
+    frame.report_usage = _report_usage_on_windows
 
 from custom_components.familylink.coordinator import FamilyLinkDataUpdateCoordinator
 

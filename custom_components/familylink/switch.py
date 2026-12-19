@@ -132,8 +132,8 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 		)
 
 	@property
-	def is_on(self) -> bool:
-		"""Return True if device is usable (not restricted)."""
+	def is_on(self) -> bool | None:
+		"""Return True if device is usable (not restricted), None when that cannot be told."""
 		device = self._get_current_device()
 		if not device:
 			return True
@@ -141,6 +141,16 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 		# If manually locked, always OFF
 		if device.get("locked", False):
 			return False
+
+		# Google's applied limits could not be read for so long that the last ones
+		# no longer stand in: unknown, not usable (it may be bedtime). The switch
+		# stays available, so the device can still be locked
+		if any(
+			child.get("applied_limits_stale")
+			for child in (self.coordinator.data or {}).get("children_data", [])
+			if child.get("child_id") == self._child_id
+		):
+			return None
 
 		# Get time restrictions
 		time_data = self._get_device_time_data()
@@ -164,9 +174,17 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
 	@property
 	def available(self) -> bool:
-		"""Return True if entity is available."""
-		return self.coordinator.last_update_success and device_is_listed(
-			self.coordinator.data, self._child_id, self._device_id
+		"""Return True if entity is available.
+
+		Not once Google dropped the device, nor while its lock state is unknown
+		(None): Google's applied limits were not read since this start, and the
+		saved one may be lifted.
+		"""
+		device = self._get_current_device()
+		return (
+			self.coordinator.last_update_success
+			and device_is_listed(self.coordinator.data, self._child_id, self._device_id)
+			and not (device and device.get("locked", False) is None)
 		)
 
 	@property
@@ -247,6 +265,13 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 				attributes["restriction_reason"] = "none"
 
 		return attributes
+
+	async def async_toggle(self, **kwargs: Any) -> None:
+		"""Lock when the state is unknown: a toggle must not unlock a device that may be restricted."""
+		if self.is_on is None:
+			await self.async_turn_off()
+		else:
+			await super().async_toggle(**kwargs)
 
 	async def _async_control(self, action: str) -> bool:
 		"""Lock or unlock through the coordinator; an expired session is an error the parent can read."""
@@ -767,13 +792,18 @@ class FamilyLinkStrictModeSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity)
 		The option mirrors the switches only while every child is in the same
 		state: with one child strict and the other not, the option alone would
 		put both in the same state at every restart. A changed option (options
-		screen) still wins: the option in force is kept with the state.
+		screen) still wins: the option in force is kept with the state. The
+		state the integration wrote when the switch was last set comes first:
+		Home Assistant's own copy can be 15 minutes old after a crash.
 		"""
 		await super().async_added_to_hass()
 		enabled = self.coordinator.strict_mode_default
+		saved = self.coordinator.saved_strict_mode(self._child_id)
 		last_state = await self.async_get_last_state()
 		last_extra = await self.async_get_last_extra_data()
-		if (
+		if saved is not None:
+			enabled = saved
+		elif (
 			last_state is not None
 			and last_state.state in (STATE_ON, STATE_OFF)
 			and last_extra is not None

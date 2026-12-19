@@ -20,6 +20,7 @@ def _coordinator(option: bool) -> FamilyLinkDataUpdateCoordinator:
     coordinator = FamilyLinkDataUpdateCoordinator.__new__(FamilyLinkDataUpdateCoordinator)
     coordinator.strict_mode_default = option
     coordinator._strict_mode_children = {}
+    coordinator._save_strict_intents = MagicMock()
     coordinator.async_add_listener = MagicMock()
     return coordinator
 
@@ -77,6 +78,32 @@ async def test_the_first_refresh_waits_for_the_restored_switches() -> None:
     await coordinator._async_enforce_strict_mode({"children_data": [{"child_id": "kid_b"}]})
 
     coordinator._intents_for.assert_not_called()
+
+
+async def test_the_state_written_when_set_wins_over_an_older_restore(hass) -> None:
+    """Home Assistant crashed: its restore data is 15 min old, the integration's own copy is not."""
+    mock_restore_cache_with_extra_data(hass, [
+        (State("switch.kid_a_strict_mode", "off"), {"option": False}),
+        (State("switch.kid_b_strict_mode", "off"), {"option": False}),
+    ])
+    before = _coordinator(option=False)
+    before.set_strict_mode("kid_a", True, enforce_now=False)  # switched on, then the crash
+    before._save_strict_intents.assert_called()
+
+    coordinator = _coordinator(option=False)
+    coordinator._strict_switches = before._strict_switches
+    await _add(hass, coordinator, "kid_a")
+    await _add(hass, coordinator, "kid_b")
+
+    assert coordinator.is_strict_mode_enabled("kid_a") is True
+    assert coordinator.is_strict_mode_enabled("kid_b") is False
+    # Every child is still in the copy after the switches were added one by one
+    assert coordinator._strict_switches == {"option": False, "children": {"kid_a": True, "kid_b": False}}
+
+    # The option changed since: it wins over the written state too
+    changed = _coordinator(option=True)
+    changed._strict_switches = {"option": False, "children": {"kid_a": False}}
+    assert changed.saved_strict_mode("kid_a") is None
 
 
 def test_the_option_in_force_is_saved_with_the_state() -> None:
