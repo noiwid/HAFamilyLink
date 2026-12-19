@@ -132,8 +132,8 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 		)
 
 	@property
-	def is_on(self) -> bool:
-		"""Return True if device is usable (not restricted)."""
+	def is_on(self) -> bool | None:
+		"""Return True if device is usable (not restricted), None when that cannot be told."""
 		device = self._get_current_device()
 		if not device:
 			return True
@@ -141,6 +141,16 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 		# If manually locked, always OFF
 		if device.get("locked", False):
 			return False
+
+		# Google's applied limits could not be read for so long that the last ones
+		# no longer stand in: unknown, not usable (it may be bedtime). The switch
+		# stays available, so the device can still be locked
+		if any(
+			child.get("applied_limits_stale")
+			for child in (self.coordinator.data or {}).get("children_data", [])
+			if child.get("child_id") == self._child_id
+		):
+			return None
 
 		# Get time restrictions
 		time_data = self._get_device_time_data()
@@ -168,21 +178,13 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
 		Not once Google dropped the device, nor while its lock state is unknown
 		(None): Google's applied limits were not read since this start, and the
-		saved one may be lifted. Not either once those limits could not be read
-		for so long that the last ones no longer stand in: an unlocked device
-		would read usable in the middle of a bedtime.
+		saved one may be lifted.
 		"""
 		device = self._get_current_device()
-		limits_stale = any(
-			child.get("applied_limits_stale")
-			for child in (self.coordinator.data or {}).get("children_data", [])
-			if child.get("child_id") == self._child_id
-		)
 		return (
 			self.coordinator.last_update_success
 			and device_is_listed(self.coordinator.data, self._child_id, self._device_id)
 			and not (device and device.get("locked", False) is None)
-			and not (limits_stale and not (device or {}).get("locked"))
 		)
 
 	@property

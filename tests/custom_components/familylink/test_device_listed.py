@@ -37,11 +37,18 @@ def test_controls_are_unavailable_once_dropped_or_without_data():
 
 
 def test_a_device_whose_limits_could_not_be_read_for_long_is_not_shown_usable():
-	"""The applied limits read fails: the switch holds on the last values, then goes unavailable unless locked."""
-	for stale, locked, available in ((False, False, True), (True, False, False), (True, True, True)):
+	"""The applied limits read fails for long: unknown unless locked, and still available to lock it."""
+	from custom_components.familylink.binary_sensor import BedtimeActiveBinarySensor
+
+	for stale, locked, state in ((False, False, True), (True, False, None), (True, True, False)):
 		child = {"child_id": CHILD, "devices": [{"id": "tablet", "locked": locked}], "applied_limits_stale": stale}
 		coordinator = SimpleNamespace(last_update_success=True, data={"children_data": [child]})
-		assert next(_entities(coordinator)).available is available
+		switch = next(_entities(coordinator))
+		assert (switch.is_on, switch.available) == (state, True)
+	# The bedtime sensor has no time data left to read: unavailable, not "off"
+	sensor = BedtimeActiveBinarySensor.__new__(BedtimeActiveBinarySensor)
+	sensor.coordinator, sensor._child_id, sensor._device_id = coordinator, CHILD, "tablet"
+	assert not sensor.available
 
 
 def test_a_child_missing_from_the_data_says_nothing_about_its_devices():
