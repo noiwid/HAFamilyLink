@@ -56,6 +56,14 @@ MIN_UPDATE_INTERVAL: Final = 30  # seconds
 MAX_UPDATE_INTERVAL: Final = 3600  # seconds
 DEFAULT_TIMEOUT: Final = 30  # seconds
 DEFAULT_COOKIE_FILE: Final = "familylink_cookies.json"
+# Children fetched at the same time in a refresh (each sends its reads together)
+MAX_PARALLEL_CHILDREN: Final = 3
+# The last good data is saved at most this often (and when Home Assistant stops),
+# so a start can create the entities without waiting for Google. Only what the
+# entities are built from matters in it: no need to wear an SD card for the rest
+LAST_DATA_SAVE_INTERVAL: Final = 21600  # seconds
+# How long an action waits for the first refresh of a start before it fails
+FRESH_DATA_WAIT: Final = 30  # seconds
 
 # Family Link URLs
 FAMILYLINK_BASE_URL: Final = "https://families.google.com"

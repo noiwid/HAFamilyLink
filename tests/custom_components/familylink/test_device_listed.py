@@ -22,6 +22,7 @@ def _entities(coordinator):
 	for cls in (FamilyLinkDeviceSwitch, FamilyLinkTimeBonusButton, RingDeviceButton):
 		entity = cls.__new__(cls)
 		entity.coordinator, entity._child_id, entity._device_id = coordinator, CHILD, "tablet"
+		entity._device = None
 		yield entity
 
 

@@ -20,6 +20,7 @@ from custom_components.familylink.exceptions import NetworkError
 async def test_a_failed_first_refresh_closes_the_client(hass, monkeypatch) -> None:
     coordinator = MagicMock()
     coordinator.async_load_strict_intents = AsyncMock()
+    coordinator.async_restore_last_data = AsyncMock(return_value=False)  # nothing saved: the setup waits
     coordinator.async_config_entry_first_refresh = AsyncMock(side_effect=NetworkError("503"))
     coordinator.async_cleanup = AsyncMock()
     monkeypatch.setattr(integration, "FamilyLinkDataUpdateCoordinator", MagicMock(return_value=coordinator))
@@ -36,6 +37,7 @@ async def test_strict_mode_runs_once_the_switches_are_restored(hass, monkeypatch
     coordinator = MagicMock()
     coordinator.data = {"children_data": []}
     coordinator.async_load_strict_intents = AsyncMock()
+    coordinator.async_restore_last_data = AsyncMock(return_value=False)  # nothing saved: the setup waits
     coordinator.async_config_entry_first_refresh = AsyncMock()
     coordinator._async_enforce_strict_mode = AsyncMock()
     monkeypatch.setattr(integration, "FamilyLinkDataUpdateCoordinator", MagicMock(return_value=coordinator))

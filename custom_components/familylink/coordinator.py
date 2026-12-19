@@ -13,6 +13,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -37,6 +38,9 @@ from .const import (
 	CONF_ENABLE_LOCATION_TRACKING,
 	CONF_UPDATE_INTERVAL,
 	DEFAULT_UPDATE_INTERVAL,
+	FRESH_DATA_WAIT,
+	LAST_DATA_SAVE_INTERVAL,
+	MAX_PARALLEL_CHILDREN,
 	DEVICE_LOCK_ACTION,
 	DEVICE_UNLOCK_ACTION,
 	DOMAIN,
@@ -63,6 +67,31 @@ from .strict_mode import (
 
 # A fetch error is bridged with the last good data for this long, no more
 LAST_KNOWN_DATA_MAX_AGE = timedelta(minutes=15)
+LAST_DATA_STORE_VERSION = 1
+
+
+async def _timed(read: str, child_id: str | None, call: Awaitable[Any]) -> Any:
+	"""Await one Google read and log how long it took (debug)."""
+	started = time.monotonic()
+	try:
+		return await call
+	finally:
+		_LOGGER.debug("Read %s%s: %.2f s", read, f" for {child_id}" if child_id else "", time.monotonic() - started)
+
+
+def entity_layout(data: dict[str, Any] | None) -> list[Any]:
+	"""What the platforms build entities from: the children, their devices and what each device can do."""
+	return [
+		[
+			child.get("child_id"),
+			child.get("child_name"),
+			sorted(
+				[str(device.get("id")), sorted(str(cap) for cap in device.get("capabilities") or [])]
+				for device in child.get("devices") or []
+			),
+		]
+		for child in (data or {}).get("children_data") or []
+	]
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -188,6 +217,22 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		self._strict_intents: dict[str, dict[str, Any]] = {}
 		self._strict_store: Store = Store(hass, 1, f"{DOMAIN}.strict_mode_intents")
 
+		# Fast start: the last good data, saved, lets a start create the entities
+		# without waiting for Google. They stay unavailable, strict mode does not
+		# act and actions wait until the first refresh brings fresh data.
+		self._last_data_store: Store = Store(hass, LAST_DATA_STORE_VERSION, f"{DOMAIN}.{entry.entry_id}.last_data")
+		self._last_data_saved: float | None = None  # monotonic time of the last write
+		self._restored_layout: list[Any] | None = None  # entity layout of the saved data a start used
+		self.layout_reload_planned = False  # the first refresh found another layout and reloads the entry
+		self._restored = False
+		self._fresh = asyncio.Event()
+		self._fresh.set()
+		# Children whose lock states were read from Google since this start. A
+		# failed read falls back on the last lock states only for them: those of
+		# the saved copy may be lifted since (a device unlocked while Home
+		# Assistant was stopped would read locked), so they stay unknown
+		self._locks_read: set[str] = set()
+
 		# Get settings from options (runtime changes) or fall back to data (initial config)
 		self._location_tracking_enabled = entry.options.get(
 			CONF_ENABLE_LOCATION_TRACKING,
@@ -215,7 +260,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				self._auth_notification_sent = False
 				_LOGGER.debug("Auth notification flag reset after successful data fetch")
 			self._last_known_data, self._last_known_at = result, dt_util.now()  # Store successful result
+			self._mark_fresh(result)
 			await self._async_enforce_strict_mode(result)
+			self._after_fresh(result)
 			return result
 
 		except SessionExpiredError as err:
@@ -236,7 +283,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				result = await self._async_fetch_data()
 				self._is_retrying_auth = False  # Reset flag on success
 				self._last_known_data, self._last_known_at = result, dt_util.now()  # Store successful result
+				self._mark_fresh(result)
 				await self._async_enforce_strict_mode(result)
+				self._after_fresh(result)
 				return result
 
 			except SessionExpiredError:
@@ -266,6 +315,118 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				_LOGGER.info("Returning last known data due to unexpected error: %s", err)
 				return cached
 			raise UpdateFailed(f"Unexpected error: {err}") from err
+
+	async def async_restore_last_data(self) -> bool:
+		"""Start from the data saved before the last stop, instead of waiting for Google.
+
+		The platforms build the entities from it, and a failed read of the first
+		refresh falls back on its devices as on any refresh, but never on its
+		lock states: those stay unknown (the device unavailable) until Google
+		is read. It is never shown as live: the entities stay unavailable, strict mode does
+		not act on it and actions wait (async_wait_fresh) until a refresh brings
+		Google's answer. False when nothing usable was saved: the start then
+		waits for the first refresh, as before.
+		"""
+		try:
+			saved = await self._last_data_store.async_load()
+		except Exception as err:  # noqa: BLE001
+			_LOGGER.warning("Could not read the saved Family Link data, waiting for Google instead: %s", err)
+			return False
+		data = (saved or {}).get("data") if isinstance(saved, dict) else None
+		if not isinstance(data, dict) or not data.get("children_data"):
+			return False
+		self.data = data
+		self.last_update_success = False  # the entities stay unavailable until fresh data
+		self._last_known_data, self._last_known_at = data, None  # never served as today's values
+		self._restored = True
+		self._restored_layout = entity_layout(data)
+		self._locks_read = set()  # the saved lock states are never served as read
+		self._fresh.clear()
+		_LOGGER.debug("Starting from the Family Link data saved at %s", saved.get("saved_at"))
+		return True
+
+	@property
+	def data_fresh(self) -> bool:
+		"""Whether the data comes from Google since this start (not the saved copy)."""
+		fresh = getattr(self, "_fresh", None)
+		return fresh is None or fresh.is_set()
+
+	async def async_wait_fresh(self, timeout: float | None = None) -> None:
+		"""Wait for the first refresh of a start that began from saved data.
+
+		An action decided on the saved copy could undo what changed since: it
+		waits for Google's answer, then fails rather than act on old data.
+		"""
+		if self.data_fresh:
+			return
+		try:
+			async with asyncio.timeout(FRESH_DATA_WAIT if timeout is None else timeout):
+				await self._fresh.wait()
+		except TimeoutError:
+			raise HomeAssistantError(
+				"Family Link is still loading its data from Google, try again in a moment"
+			) from None
+
+	def _mark_fresh(self, result: dict[str, Any]) -> None:
+		"""A refresh brought Google's answer: the saved copy no longer stands in."""
+		if getattr(self, "_restored", False):
+			# The actions woken below read it before the refresh hands it over
+			self.data = result
+			self._restored = False
+		if (fresh := getattr(self, "_fresh", None)) is not None:
+			fresh.set()
+
+	def _after_fresh(self, result: dict[str, Any]) -> None:
+		"""Save the data for the next start; reload when the start built other entities."""
+		if getattr(self, "_last_data_store", None) is None:
+			return  # a coordinator built bare (tests)
+		layout_changed = self._restored_layout is not None and entity_layout(result) != self._restored_layout
+		self._restored_layout = None
+		self.layout_reload_planned = self.layout_reload_planned or layout_changed
+		now = time.monotonic()
+		if layout_changed or self._last_data_saved is None or now - self._last_data_saved >= LAST_DATA_SAVE_INTERVAL:
+			self._last_data_saved = now
+			self.hass.async_create_background_task(
+				self._async_save_last_data(result, reload=layout_changed), "familylink save last data"
+			)
+		else:
+			# Written when Home Assistant stops, if not before
+			self._last_data_store.async_delay_save(lambda: self._last_data_payload(result), LAST_DATA_SAVE_INTERVAL)
+
+	@staticmethod
+	def _last_data_payload(data: dict[str, Any]) -> dict[str, Any]:
+		# The saved copy only builds the entities: the family's profiles and the
+		# children's last positions are left out of the file.
+		saved = {key: value for key, value in data.items() if key != "family_members"}
+		saved["children_data"] = [
+			{**child, "location": None} if isinstance(child, dict) else child
+			for child in data.get("children_data") or []
+		]
+		return {"saved_at": dt_util.now().isoformat(), "data": saved}
+
+	async def _async_save_last_data(self, data: dict[str, Any], reload: bool = False) -> None:
+		try:
+			await self._last_data_store.async_save(self._last_data_payload(data))
+		except Exception as err:  # noqa: BLE001
+			_LOGGER.warning("Could not save the Family Link data for the next start: %s", err)
+			if not reload:
+				return
+			# The reload would start again from the old copy, find the same change
+			# and reload again, at every start. Without the copy the reload waits
+			# for Google instead, as a first start does
+			try:
+				await self._last_data_store.async_remove()
+			except Exception as remove_err:  # noqa: BLE001
+				_LOGGER.warning(
+					"Could not remove the old Family Link data either, not reloading: "
+					"the new children or devices appear at the next start (%s)", remove_err,
+				)
+				return
+		if reload:
+			# A child or a device came or went while Home Assistant was stopped:
+			# the entities were built from the saved copy
+			_LOGGER.info("Family Link children or devices changed since the last start, reloading")
+			self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
 
 	def _recent_data(self) -> dict[str, Any] | None:
 		"""The last good data while it can stand for now: fetched today, less than 15 min ago.
@@ -316,9 +477,11 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		# Reads started ahead for a child: none may outlive this refresh, since an
 		# auth refresh closes the session they use
 		reads: list[asyncio.Task] = []
+		started = time.monotonic()
 		try:
 			return await self._async_fetch_children(reads)
 		finally:
+			_LOGGER.debug("Family Link refresh: %.2f s", time.monotonic() - started)
 			for task in reads:
 				task.cancel()
 			await asyncio.gather(*reads, return_exceptions=True)
@@ -335,7 +498,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		family_members = None
 		supervised_children = []
 		try:
-			members_data = await self.client.async_get_family_members()
+			members_data = await _timed("family members", None, self.client.async_get_family_members())
 			family_members = members_data.get("members", [])
 
 			# Find ALL supervised children (not just the first one)
@@ -366,421 +529,31 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				raise FamilyLinkException("Family members read returned no supervised children")
 			_LOGGER.warning("No supervised children found — entities will not be created. Check your Family Link account configuration.")
 
-		# Fetch data for each supervised child
-		children_data = []
-		for child in supervised_children:
-			child_id = child.get("userId")
-			if not child_id:
-				# Field names only: the member record holds the child's name, e-mail and photo,
-				# and logs end up pasted in public issues
-				_LOGGER.warning("Skipping child with missing userId (fields: %s)", sorted(child))
-				continue
-			child_name = child.get("profile", {}).get("displayName", "Unknown")
+		# Fetch the children together, a few at a time: one after the other, a
+		# family of three took three times one child's round trips
+		limit = asyncio.Semaphore(MAX_PARALLEL_CHILDREN)
 
-			_LOGGER.debug(f"Fetching data for child: {child_name} (ID: {child_id})")
-			# What each failed read below falls back to
-			cached_child, cached_today = self._cached_child(child_id)
+		async def fetch(child: dict[str, Any]) -> dict[str, Any] | None:
+			async with limit:
+				started = time.monotonic()
+				child_data = await self._async_fetch_child(child, reads)
+				_LOGGER.debug("Child %s fetched in %.2f s", child.get("userId"), time.monotonic() - started)
+				return child_data
 
-			# The reads that need nothing from another one go out together; each is
-			# awaited below in its own try, so a failed one still falls back to the cache
-			apps_read = asyncio.create_task(self.client.async_get_apps_and_usage(account_id=child_id))
-			rules_read = asyncio.create_task(self.client.async_get_time_limit(account_id=child_id))
-			location_read = (
-				asyncio.create_task(self.client.async_get_location(account_id=child_id))
-				if self._location_tracking_enabled else None
-			)
-			contacts_read = asyncio.create_task(self.client.async_get_contact_restriction(account_id=child_id))
-			batteries_read = asyncio.create_task(self.client.async_get_device_batteries(account_id=child_id))
-			websites_read = asyncio.create_task(self._async_child_websites(child_id, child_name))
-			play_read = asyncio.create_task(self._async_child_play_settings(child_id, child_name))
-			reads.extend(
-				task for task in (
-					apps_read, rules_read, location_read, contacts_read, batteries_read, websites_read, play_read,
-				) if task
-			)
-
-			# Fetch complete apps and usage data for this child
-			apps_usage_data = None
-			cached_devices = None  # Populated from cache only if the fetch fails
-			try:
-				apps_usage_data = await apps_read
-				self._read_ok(child_id, "screen")  # the screen time is computed from these sessions
-				_LOGGER.debug(
-					f"Fetched for {child_name}: {len(apps_usage_data.get('apps', []))} apps, "
-					f"{len(apps_usage_data.get('deviceInfo', []))} devices, "
-					f"{len(apps_usage_data.get('appUsageSessions', []))} usage sessions"
-				)
-			except SessionExpiredError:
-				raise  # Re-raise to trigger auth notification
-			except Exception as err:
-				self._fetch_failed(f"Failed to fetch apps and usage data for {child_name}", err)
-				# Try to recover apps_usage_data from last known data cache.
-				# Note: deviceInfo is intentionally left out here — the cached
-				# child stores already-parsed `devices`, not raw deviceInfo, so
-				# we restore the device list directly below (cached_devices)
-				# rather than re-deriving it from an empty deviceInfo (which
-				# would otherwise wipe every device on a transient 503).
-				if cached_child:
-					apps_usage_data = {
-						"apps": cached_child.get("apps", []),
-						"deviceInfo": [],
-						"appUsageSessions": cached_child.get("app_usage_sessions", []),
-					}
-					cached_devices = cached_child.get("devices")
-					_LOGGER.debug(f"Using cached apps/usage data for {child_name}")
-
-			# Extract devices from apps_usage_data
-			devices = []
-			if apps_usage_data:
-				for device_info in apps_usage_data.get("deviceInfo", []):
-					display_info = device_info.get("displayInfo", {})
-					device = {
-						"id": device_info.get("deviceId"),
-						"name": display_info.get("friendlyName", "Unknown Device"),
-						"model": display_info.get("model", "Unknown"),
-						"last_activity": display_info.get("lastActivityTimeMillis"),
-						"capabilities": device_info.get("capabilityInfo", {}).get("capabilities", []),
-						"child_id": child_id,  # Link device to child
-						"child_name": child_name,
-					}
-					devices.append(device)
-
-			# If the apps/usage fetch failed, deviceInfo is empty, so the loop
-			# above produced no devices. Fall back to the cached device list so
-			# a transient error doesn't make every device disappear.
-			if not devices and cached_devices:
-				devices = [dict(device) for device in cached_devices]
-				_LOGGER.debug(f"Restored {len(devices)} cached device(s) for {child_name}")
-
-			# Fetch time limit configuration (bedtime/school time schedules and enabled states)
-			bedtime_enabled = None
-			school_time_enabled = None
-			bedtime_schedule = None
-			school_time_schedule = None
-			daily_limit_week_rows = None
-			# The app's daily limit switch, None when not read (cache keeps the last)
-			daily_limit_switch = None
-			# "Allow apps with unlimited time during downtime", None when not reported
-			downtime_unlimited_apps = None
-			# Today-effective bedtime state derived from the per-day type-9
-			# override in the timeLimit response (issue #113). This is the
-			# authoritative source for the bedtime switch — it reflects the
-			# "Only today" override Google actually applies — and takes
-			# precedence over the appliedTimeLimits heuristic below.
-			bedtime_enabled_today_from_rules = None
-			school_time_enabled_today_from_rules = None
-			school_time_today_override = None
-			# Policy ids from the revisions, handed to the appliedTimeLimits
-			# parser so UUID-keyed windows are classified by policy instead of
-			# by list order (issue #151).
-			bedtime_rule_id = None
-			schooltime_rule_id = None
-			# False when this refresh could not read the rules (cache or nothing):
-			# strict mode then skips the child, there is nothing to correct on that basis
-			time_limit_fresh = True
-
-			try:
-				time_limit_config = await rules_read
-				bedtime_enabled = time_limit_config.get("bedtime_enabled")
-				school_time_enabled = time_limit_config.get("school_time_enabled")
-				bedtime_rule_id = time_limit_config.get("bedtime_rule_id")
-				schooltime_rule_id = time_limit_config.get("schooltime_rule_id")
-				bedtime_enabled_today_from_rules = time_limit_config.get("bedtime_enabled_today")
-				school_time_enabled_today_from_rules = time_limit_config.get("school_time_enabled_today")
-				school_time_today_override = time_limit_config.get("school_time_today_override")
-				bedtime_schedule = time_limit_config.get("bedtime_schedule")
-				school_time_schedule = time_limit_config.get("school_time_schedule")
-				daily_limit_week_rows = time_limit_config.get("daily_limit_week")
-				daily_limit_switch = time_limit_config.get("daily_limit_enabled")
-				downtime_unlimited_apps = time_limit_config.get("downtime_unlimited_apps")
-				self._read_ok(child_id, "rules")
-				_LOGGER.debug(
-					f"Fetched time limit config for {child_name}: "
-					f"bedtime={bedtime_enabled}, bedtime_today={bedtime_enabled_today_from_rules}, "
-					f"school_time={school_time_enabled}, "
-					f"school_time_today={school_time_enabled_today_from_rules}"
-				)
-			except SessionExpiredError:
-				raise  # Re-raise to trigger auth notification
-			except Exception as err:
-				self._fetch_failed(f"Failed to fetch time limit config for {child_name}", err)
-				time_limit_fresh = False
-				# Try to recover from last known data cache
-				if cached_child:
-					bedtime_enabled = cached_child.get("bedtime_enabled")
-					school_time_enabled = cached_child.get("school_time_enabled")
-					rules_today = self._day_cache(child_id, "rules", cached_today)
-					bedtime_enabled_today_from_rules = rules_today.get("bedtime_enabled_today")
-					school_time_enabled_today_from_rules = rules_today.get("school_time_enabled_today")
-					bedtime_schedule = cached_child.get("bedtime_schedule")
-					school_time_schedule = cached_child.get("school_time_schedule")
-					daily_limit_week_rows = cached_child.get("daily_limit_week")
-					daily_limit_switch = cached_child.get("daily_limit_enabled")
-					downtime_unlimited_apps = cached_child.get("downtime_unlimited_apps")
-					_LOGGER.debug(f"Using cached time limit config for {child_name}")
-
-			# Fetch applied time limits (lock states and per-device time data)
-			device_lock_states = {}
-			devices_time_data = {}
-			# Today-effective flags from appliedTimeLimits — combine the weekly
-			# policy with any daily override that's been posted. The switches
-			# read these instead of the weekly revisions so they reflect what
-			# Google actually applies on the child device right now (issue #114).
-			bedtime_enabled_today = None
-			schooltime_enabled_today = None
-			applied_limits_fresh = True
-
-			try:
-				applied_limits_data = await self.client.async_get_applied_time_limits(
-					account_id=child_id,
-					bedtime_rule_id=bedtime_rule_id,
-					schooltime_rule_id=schooltime_rule_id,
-				)
-				device_lock_states = applied_limits_data.get("device_lock_states", {})
-				devices_time_data = applied_limits_data.get("devices", {})
-				bedtime_enabled_today = applied_limits_data.get("bedtime_enabled_today")
-				schooltime_enabled_today = applied_limits_data.get("schooltime_enabled_today")
-				self._read_ok(child_id, "applied")
-				_LOGGER.debug(
-					f"Fetched applied time limits for {child_name}: "
-					f"{len(device_lock_states)} device lock states, "
-					f"{len(devices_time_data)} devices with time data, "
-					f"bedtime_today={bedtime_enabled_today}, schooltime_today={schooltime_enabled_today}"
-				)
-			except SessionExpiredError:
-				raise  # Re-raise to trigger auth notification
-			except Exception as err:
-				self._fetch_failed(f"Failed to fetch applied time limits for {child_name}", err)
-				applied_limits_fresh = False
-				# Try to recover from last known data cache
-				if cached_child:
-					applied_today = self._day_cache(child_id, "applied", cached_today)
-					devices_time_data = applied_today.get("devices_time_data", {})
-					# Without it every device would read unlocked for this poll
-					device_lock_states = {
-						device["id"]: device.get("locked", False)
-						for device in cached_child.get("devices") or []
-						if device.get("id")
-					}
-					bedtime_enabled_today = applied_today.get("bedtime_enabled_today")
-					schooltime_enabled_today = applied_today.get("school_time_enabled_today")
-					_LOGGER.debug(f"Using cached applied time limits for {child_name}")
-
-			# The timeLimit response carries the authoritative per-day bedtime
-			# override (issue #113): action 2/1 for today's day_code directly
-			# states what Google applies. Prefer it over the appliedTimeLimits
-			# window heuristic, which can miss the effective state (e.g. an
-			# "Only today" OFF override leaves no enabled window to detect).
-			if bedtime_enabled_today_from_rules is not None:
-				bedtime_enabled_today = bedtime_enabled_today_from_rules
-
-			# Same for school time (issue #140). School time overrides are keyed
-			# by [weekday, rule_uuid] rather than a day code, so they are read by
-			# a dedicated parser, but the precedence rule is identical: an
-			# explicit override for today beats the appliedTimeLimits window
-			# scan, which only tells us a school time window is SCHEDULED today,
-			# not whether it is actually enabled.
-			#
-			# The raw appliedTimeLimits value is kept as
-			# school_time_scheduled_today and exposed as a switch attribute, so
-			# a "scheduled but overridden off" day is visible without a debug log.
-			school_time_scheduled_today = schooltime_enabled_today
-			if school_time_enabled_today_from_rules is not None:
-				schooltime_enabled_today = school_time_enabled_today_from_rules
-
-			# A window cannot be active when the policy that owns it is off for
-			# today (issue #155). appliedTimeLimits keeps listing the window rows
-			# with their own state flag set even after the bedtime or school
-			# time policy has been switched off, so the per-device parser alone
-			# reports "bedtime active" in the evening while the switch (which
-			# reads the policy state above) correctly shows off. Apply the same
-			# today-effective state to the device windows the sensors read.
-			# The morning of an overnight window read on today's row: yesterday's
-			# weekly row decides (#229). Before the policy gate, which still wins.
-			for time_data in devices_time_data.values():
-				for kind, schedule in (("bedtime", bedtime_schedule), ("schooltime", school_time_schedule)):
-					window = (time_data or {}).get(f"{kind}_window") or {}
-					if not window.pop("morning_from_today_row", False):
-						continue
-					fixed = morning_window_from_yesterday(window, schedule, dt_util.now())
-					if fixed:
-						time_data[f"{kind}_window"], time_data[f"{kind}_active"] = fixed
-			_gate_windows_on_policy_state(
-				devices_time_data, bedtime_enabled_today, schooltime_enabled_today, child_name
-			)
-
-			# Update device cache with real lock states from API
-			current_time = time.time()
-			for device in devices:
-				device_id = device["id"]
-
-				# Check if we have a pending lock state change (within last 5 seconds).
-				# Only the lock state is provisional: the time data below must be
-				# copied whatever the lock state, otherwise the refresh that follows
-				# a lock or unlock from HA leaves the device without its daily limit
-				# fields and the child-level daily_limit_enabled aggregate reads
-				# False for one poll (the switch blinked off, and strict mode
-				# "re-enabled" a limit nobody had touched).
-				locked = device_lock_states.get(device_id, False)
-				if device_id in self._pending_lock_states:
-					pending_locked, timestamp = self._pending_lock_states[device_id]
-					age = current_time - timestamp
-
-					if age < 5.0:  # Use pending state for 5 seconds
-						locked = pending_locked
-						_LOGGER.debug(
-							f"Using pending lock state for {device_id}: {pending_locked} "
-							f"(age: {age:.1f}s, API says: {device_lock_states.get(device_id)})"
-						)
-					else:
-						# Expired, remove from pending
-						del self._pending_lock_states[device_id]
-
-				# Use real lock state from API if available, otherwise default to False
-				device["locked"] = locked
-
-				# Enrich device with time data from devices_time_data
-				if device_id in devices_time_data:
-					time_data = devices_time_data[device_id]
-					device["total_allowed_minutes"] = time_data.get("total_allowed_minutes")
-					device["used_minutes"] = time_data.get("used_minutes")
-					device["remaining_minutes"] = time_data.get("remaining_minutes")
-					device["daily_limit_enabled"] = time_data.get("daily_limit_enabled")
-					device["daily_limit_minutes"] = time_data.get("daily_limit_minutes")
-					device["daily_limit_remaining"] = time_data.get("daily_limit_remaining")
-					device["bedtime_window"] = time_data.get("bedtime_window")
-					device["schooltime_window"] = time_data.get("schooltime_window")
-					device["bedtime_active"] = time_data.get("bedtime_active")
-					device["schooltime_active"] = time_data.get("schooltime_active")
-					device["bonus_minutes"] = time_data.get("bonus_minutes")
-					device["bonus_override_id"] = time_data.get("bonus_override_id")
-
-			# Aggregate daily_limit_enabled from devices
-			# If ANY device has daily_limit enabled, consider it globally enabled;
-			# unknown (None) when no device reports today's row
-			states = [device.get("daily_limit_enabled") for device in devices]
-			daily_limit_enabled = True if True in states else (False if False in states else None)
-			# The app's switch wins when it was read: today's rows keep an
-			# override's "on" after the limit is switched off
-			if daily_limit_switch is not None:
-				daily_limit_enabled = daily_limit_switch
-			_LOGGER.debug(f"Aggregated daily_limit_enabled for {child_name}: {daily_limit_enabled}")
-
-			# Compute daily screen time for this child from the already-fetched
-			# apps/usage data (avoids a duplicate appsandusage API call per child)
-			screen_time = None
-			try:
-				screen_time = await self.client.async_get_daily_screen_time(
-					account_id=child_id, data=apps_usage_data
-				)
-				# computed from cached sessions: only while they are recent
-				if cached_devices is not None and not self._day_cache(child_id, "screen", cached_today):
-					screen_time = None
-				_LOGGER.debug(
-					f"Successfully fetched screen time for {child_name}: {screen_time['formatted']} "
-					f"({len(screen_time['app_breakdown'])} apps)"
-				)
-			except SessionExpiredError:
-				raise  # Re-raise to trigger auth notification
-			except Exception as err:
-				self._fetch_failed(f"Failed to fetch screen time data for {child_name}", err)
-				# Try to recover from last known data cache
-				screen_time = self._day_cache(child_id, "screen", cached_today).get("screen_time")
-				if screen_time:
-					_LOGGER.debug(f"Using cached screen time for {child_name}")
-
-			# Fetch location data for this child (if enabled)
-			location = None
-			if self._location_tracking_enabled:
-				try:
-					location = await location_read
-					if location:
-						# Resolve source device name from device ID
-						source_device_id = location.get("source_device_id")
-						source_device_name = None
-						if source_device_id:
-							for device in devices:
-								if device.get("id") == source_device_id:
-									source_device_name = device.get("name")
-									break
-						location["source_device_name"] = source_device_name
-						_LOGGER.debug(f"Fetched location for {child_name}")
-				except SessionExpiredError:
-					raise  # Re-raise to trigger auth notification
-				except Exception as err:
-					self._fetch_failed(f"Failed to fetch location data for {child_name}", err)
-					# Keep the last position: a cleared one sends the tracker to
-					# unknown and fires zone automations on a Google hiccup
-					location = cached_child.get("location")
-
-			# Who can call and text the child (select entity). One call per
-			# child; on a transient error keep the last known level.
-			contact_restriction = None
-			try:
-				contact_restriction = await contacts_read
-			except SessionExpiredError:
-				raise  # Re-raise to trigger auth notification
-			except Exception as err:
-				self._fetch_failed(f"Failed to fetch contact restriction for {child_name}", err)
-				contact_restriction = cached_child.get("contact_restriction")
-
-			# Battery of each device. One call per child; on a transient error
-			# keep the last readings.
-			device_batteries = {}
-			try:
-				device_batteries = await batteries_read
-			except SessionExpiredError:
-				raise  # Re-raise to trigger auth notification
-			except Exception as err:
-				self._fetch_failed(f"Failed to fetch device batteries for {child_name}", err)
-				device_batteries = cached_child.get("device_batteries", {})
-
-			websites = await websites_read
-			play_settings = await play_read
-
-			# Store data for this child
-			child_data = {
-				"child": child,
-				"child_id": child_id,
-				"child_name": child_name,
-				"devices": devices,
-				"time_limit_fresh": time_limit_fresh,
-				"applied_limits_fresh": applied_limits_fresh,
-				"screen_time": screen_time,
-				"location": location,
-				"contact_restriction": contact_restriction,
-				"device_batteries": device_batteries,
-				"websites": websites,
-				"play_settings": play_settings,
-				"apps": apps_usage_data.get("apps", []) if apps_usage_data else [],
-				"app_usage_sessions": apps_usage_data.get("appUsageSessions", []) if apps_usage_data else [],
-				"bedtime_enabled": bedtime_enabled,
-				"school_time_enabled": school_time_enabled,
-				# Effective state for today (issue #114) — read from
-				# appliedTimeLimits, which already merges weekly policy with
-				# daily overrides. The switches use these instead of the
-				# weekly-only revisions above.
-				"bedtime_enabled_today": bedtime_enabled_today,
-				"school_time_enabled_today": schooltime_enabled_today,
-				# Whether a school time window exists in today's weekly policy,
-				# independent of any "today only" override (issue #140).
-				"school_time_scheduled_today": school_time_scheduled_today,
-				# Today's explicit school time override from timeLimit (True on, False
-				# off), None when none: tells strict mode a "today only" change apart
-				# from a day without school time
-				"school_time_today_override": school_time_today_override,
-				"bedtime_schedule": bedtime_schedule,
-				"school_time_schedule": school_time_schedule,
-				"daily_limit_week": daily_limit_week_rows,
-				"daily_limit_enabled": daily_limit_enabled,
-				"downtime_unlimited_apps": downtime_unlimited_apps,
-				"devices_time_data": devices_time_data,
-			}
-			children_data.append(child_data)
-
+		fetches = [asyncio.create_task(fetch(child)) for child in supervised_children]
+		try:
+			results = await asyncio.gather(*fetches)
+		finally:
+			# A failed child (an expired session) stops the others: their reads
+			# would use the session the auth refresh closes
+			for task in fetches:
+				task.cancel()
+			await asyncio.gather(*fetches, return_exceptions=True)
+		children_data = [child_data for child_data in results if child_data is not None]
+		for child_data in children_data:
 			# Update devices cache with child_id prefix to avoid conflicts
-			for device in devices:
-				self._devices[f"{child_id}_{device['id']}"] = device
+			for device in child_data["devices"]:
+				self._devices[f"{child_data['child_id']}_{device['id']}"] = device
 
 		_LOGGER.debug("Successfully updated all Family Link data")
 		return {
@@ -788,6 +561,438 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"supervised_children": supervised_children,
 			"children_data": children_data,
 		}
+
+	async def _async_fetch_child(self, child: dict[str, Any], reads: list[asyncio.Task]) -> dict[str, Any] | None:
+		"""Fetch one supervised child; None when the member record has no id.
+
+		Every read started here is added to reads, which the caller cancels when
+		the refresh ends.
+		"""
+		child_id = child.get("userId")
+		if not child_id:
+			# Field names only: the member record holds the child's name, e-mail and photo,
+			# and logs end up pasted in public issues
+			_LOGGER.warning("Skipping child with missing userId (fields: %s)", sorted(child))
+			return None
+		child_name = child.get("profile", {}).get("displayName", "Unknown")
+
+		_LOGGER.debug(f"Fetching data for child: {child_name} (ID: {child_id})")
+		# What each failed read below falls back to
+		cached_child, cached_today = self._cached_child(child_id)
+
+		# The reads that need nothing from another one go out together; each is
+		# awaited below in its own try, so a failed one still falls back to the cache
+		apps_read = asyncio.create_task(_timed("apps and usage", child_id, self.client.async_get_apps_and_usage(account_id=child_id)))
+		rules_read = asyncio.create_task(_timed("time limit rules", child_id, self.client.async_get_time_limit(account_id=child_id)))
+		location_read = (
+			asyncio.create_task(_timed("location", child_id, self.client.async_get_location(account_id=child_id)))
+			if self._location_tracking_enabled else None
+		)
+		contacts_read = asyncio.create_task(_timed("contacts", child_id, self.client.async_get_contact_restriction(account_id=child_id)))
+		batteries_read = asyncio.create_task(_timed("batteries", child_id, self.client.async_get_device_batteries(account_id=child_id)))
+		websites_read = asyncio.create_task(_timed("websites", child_id, self._async_child_websites(child_id, child_name)))
+		play_read = asyncio.create_task(_timed("Play settings", child_id, self._async_child_play_settings(child_id, child_name)))
+		reads.extend(
+			task for task in (
+				apps_read, rules_read, location_read, contacts_read, batteries_read, websites_read, play_read,
+			) if task
+		)
+
+		# Fetch complete apps and usage data for this child
+		apps_usage_data = None
+		cached_devices = None  # Populated from cache only if the fetch fails
+		try:
+			apps_usage_data = await apps_read
+			self._read_ok(child_id, "screen")  # the screen time is computed from these sessions
+			_LOGGER.debug(
+				f"Fetched for {child_name}: {len(apps_usage_data.get('apps', []))} apps, "
+				f"{len(apps_usage_data.get('deviceInfo', []))} devices, "
+				f"{len(apps_usage_data.get('appUsageSessions', []))} usage sessions"
+			)
+		except SessionExpiredError:
+			raise  # Re-raise to trigger auth notification
+		except Exception as err:
+			self._fetch_failed(f"Failed to fetch apps and usage data for {child_name}", err)
+			# Try to recover apps_usage_data from last known data cache.
+			# Note: deviceInfo is intentionally left out here — the cached
+			# child stores already-parsed `devices`, not raw deviceInfo, so
+			# we restore the device list directly below (cached_devices)
+			# rather than re-deriving it from an empty deviceInfo (which
+			# would otherwise wipe every device on a transient 503).
+			if cached_child:
+				apps_usage_data = {
+					"apps": cached_child.get("apps", []),
+					"deviceInfo": [],
+					"appUsageSessions": cached_child.get("app_usage_sessions", []),
+				}
+				cached_devices = cached_child.get("devices")
+				_LOGGER.debug(f"Using cached apps/usage data for {child_name}")
+
+		# Extract devices from apps_usage_data
+		devices = []
+		if apps_usage_data:
+			for device_info in apps_usage_data.get("deviceInfo", []):
+				display_info = device_info.get("displayInfo", {})
+				device = {
+					"id": device_info.get("deviceId"),
+					"name": display_info.get("friendlyName", "Unknown Device"),
+					"model": display_info.get("model", "Unknown"),
+					"last_activity": display_info.get("lastActivityTimeMillis"),
+					"capabilities": device_info.get("capabilityInfo", {}).get("capabilities", []),
+					"child_id": child_id,  # Link device to child
+					"child_name": child_name,
+				}
+				devices.append(device)
+
+		# If the apps/usage fetch failed, deviceInfo is empty, so the loop
+		# above produced no devices. Fall back to the cached device list so
+		# a transient error doesn't make every device disappear.
+		if not devices and cached_devices:
+			devices = [dict(device) for device in cached_devices]
+			_LOGGER.debug(f"Restored {len(devices)} cached device(s) for {child_name}")
+
+		# Fetch time limit configuration (bedtime/school time schedules and enabled states)
+		bedtime_enabled = None
+		school_time_enabled = None
+		bedtime_schedule = None
+		school_time_schedule = None
+		daily_limit_week_rows = None
+		# The app's daily limit switch, None when not read (cache keeps the last)
+		daily_limit_switch = None
+		# "Allow apps with unlimited time during downtime", None when not reported
+		downtime_unlimited_apps = None
+		# Today-effective bedtime state derived from the per-day type-9
+		# override in the timeLimit response (issue #113). This is the
+		# authoritative source for the bedtime switch — it reflects the
+		# "Only today" override Google actually applies — and takes
+		# precedence over the appliedTimeLimits heuristic below.
+		bedtime_enabled_today_from_rules = None
+		school_time_enabled_today_from_rules = None
+		school_time_today_override = None
+		# Policy ids from the revisions, handed to the appliedTimeLimits
+		# parser so UUID-keyed windows are classified by policy instead of
+		# by list order (issue #151).
+		bedtime_rule_id = None
+		schooltime_rule_id = None
+		# False when this refresh could not read the rules (cache or nothing):
+		# strict mode then skips the child, there is nothing to correct on that basis
+		time_limit_fresh = True
+
+		try:
+			time_limit_config = await rules_read
+			bedtime_enabled = time_limit_config.get("bedtime_enabled")
+			school_time_enabled = time_limit_config.get("school_time_enabled")
+			bedtime_rule_id = time_limit_config.get("bedtime_rule_id")
+			schooltime_rule_id = time_limit_config.get("schooltime_rule_id")
+			bedtime_enabled_today_from_rules = time_limit_config.get("bedtime_enabled_today")
+			school_time_enabled_today_from_rules = time_limit_config.get("school_time_enabled_today")
+			school_time_today_override = time_limit_config.get("school_time_today_override")
+			bedtime_schedule = time_limit_config.get("bedtime_schedule")
+			school_time_schedule = time_limit_config.get("school_time_schedule")
+			daily_limit_week_rows = time_limit_config.get("daily_limit_week")
+			daily_limit_switch = time_limit_config.get("daily_limit_enabled")
+			downtime_unlimited_apps = time_limit_config.get("downtime_unlimited_apps")
+			self._read_ok(child_id, "rules")
+			_LOGGER.debug(
+				f"Fetched time limit config for {child_name}: "
+				f"bedtime={bedtime_enabled}, bedtime_today={bedtime_enabled_today_from_rules}, "
+				f"school_time={school_time_enabled}, "
+				f"school_time_today={school_time_enabled_today_from_rules}"
+			)
+		except SessionExpiredError:
+			raise  # Re-raise to trigger auth notification
+		except Exception as err:
+			self._fetch_failed(f"Failed to fetch time limit config for {child_name}", err)
+			time_limit_fresh = False
+			# Try to recover from last known data cache
+			if cached_child:
+				bedtime_enabled = cached_child.get("bedtime_enabled")
+				school_time_enabled = cached_child.get("school_time_enabled")
+				rules_today = self._day_cache(child_id, "rules", cached_today)
+				bedtime_enabled_today_from_rules = rules_today.get("bedtime_enabled_today")
+				school_time_enabled_today_from_rules = rules_today.get("school_time_enabled_today")
+				bedtime_schedule = cached_child.get("bedtime_schedule")
+				school_time_schedule = cached_child.get("school_time_schedule")
+				daily_limit_week_rows = cached_child.get("daily_limit_week")
+				daily_limit_switch = cached_child.get("daily_limit_enabled")
+				downtime_unlimited_apps = cached_child.get("downtime_unlimited_apps")
+				_LOGGER.debug(f"Using cached time limit config for {child_name}")
+
+		# Fetch applied time limits (lock states and per-device time data)
+		device_lock_states = {}
+		devices_time_data = {}
+		# Today-effective flags from appliedTimeLimits — combine the weekly
+		# policy with any daily override that's been posted. The switches
+		# read these instead of the weekly revisions so they reflect what
+		# Google actually applies on the child device right now (issue #114).
+		bedtime_enabled_today = None
+		schooltime_enabled_today = None
+		applied_limits_fresh = True
+		# True when no lock state of this child was read since this start: every
+		# device's lock is then unknown (None) and its switch unavailable
+		locks_unknown = False
+
+		try:
+			applied_limits_data = await _timed("applied time limits", child_id, self.client.async_get_applied_time_limits(
+				account_id=child_id,
+				bedtime_rule_id=bedtime_rule_id,
+				schooltime_rule_id=schooltime_rule_id,
+			))
+			device_lock_states = applied_limits_data.get("device_lock_states", {})
+			devices_time_data = applied_limits_data.get("devices", {})
+			bedtime_enabled_today = applied_limits_data.get("bedtime_enabled_today")
+			schooltime_enabled_today = applied_limits_data.get("schooltime_enabled_today")
+			self._read_ok(child_id, "applied")
+			if not hasattr(self, "_locks_read"):  # a coordinator built bare (tests)
+				self._locks_read = set()
+			self._locks_read.add(child_id)
+			_LOGGER.debug(
+				f"Fetched applied time limits for {child_name}: "
+				f"{len(device_lock_states)} device lock states, "
+				f"{len(devices_time_data)} devices with time data, "
+				f"bedtime_today={bedtime_enabled_today}, schooltime_today={schooltime_enabled_today}"
+			)
+		except SessionExpiredError:
+			raise  # Re-raise to trigger auth notification
+		except Exception as err:
+			self._fetch_failed(f"Failed to fetch applied time limits for {child_name}", err)
+			applied_limits_fresh = False
+			# Only lock states read from Google since this start stand in: the
+			# saved copy's may have been lifted meanwhile, and a lock shown that
+			# no longer holds is worse than none (an automation would take it as
+			# still in force). Never read: unknown, and the device switch unavailable
+			locks_unknown = child_id not in getattr(self, "_locks_read", ())
+			# Try to recover from last known data cache
+			if cached_child:
+				applied_today = self._day_cache(child_id, "applied", cached_today)
+				devices_time_data = applied_today.get("devices_time_data", {})
+				# Without it every device would read unlocked for this poll
+				if not locks_unknown:
+					device_lock_states = {
+						device["id"]: device.get("locked", False)
+						for device in cached_child.get("devices") or []
+						if device.get("id")
+					}
+				bedtime_enabled_today = applied_today.get("bedtime_enabled_today")
+				schooltime_enabled_today = applied_today.get("school_time_enabled_today")
+				_LOGGER.debug(f"Using cached applied time limits for {child_name}")
+
+		# The timeLimit response carries the authoritative per-day bedtime
+		# override (issue #113): action 2/1 for today's day_code directly
+		# states what Google applies. Prefer it over the appliedTimeLimits
+		# window heuristic, which can miss the effective state (e.g. an
+		# "Only today" OFF override leaves no enabled window to detect).
+		if bedtime_enabled_today_from_rules is not None:
+			bedtime_enabled_today = bedtime_enabled_today_from_rules
+
+		# Same for school time (issue #140). School time overrides are keyed
+		# by [weekday, rule_uuid] rather than a day code, so they are read by
+		# a dedicated parser, but the precedence rule is identical: an
+		# explicit override for today beats the appliedTimeLimits window
+		# scan, which only tells us a school time window is SCHEDULED today,
+		# not whether it is actually enabled.
+		#
+		# The raw appliedTimeLimits value is kept as
+		# school_time_scheduled_today and exposed as a switch attribute, so
+		# a "scheduled but overridden off" day is visible without a debug log.
+		school_time_scheduled_today = schooltime_enabled_today
+		if school_time_enabled_today_from_rules is not None:
+			schooltime_enabled_today = school_time_enabled_today_from_rules
+
+		# A window cannot be active when the policy that owns it is off for
+		# today (issue #155). appliedTimeLimits keeps listing the window rows
+		# with their own state flag set even after the bedtime or school
+		# time policy has been switched off, so the per-device parser alone
+		# reports "bedtime active" in the evening while the switch (which
+		# reads the policy state above) correctly shows off. Apply the same
+		# today-effective state to the device windows the sensors read.
+		# The morning of an overnight window read on today's row: yesterday's
+		# weekly row decides (#229). Before the policy gate, which still wins.
+		for time_data in devices_time_data.values():
+			for kind, schedule in (("bedtime", bedtime_schedule), ("schooltime", school_time_schedule)):
+				window = (time_data or {}).get(f"{kind}_window") or {}
+				if not window.pop("morning_from_today_row", False):
+					continue
+				fixed = morning_window_from_yesterday(window, schedule, dt_util.now())
+				if fixed:
+					time_data[f"{kind}_window"], time_data[f"{kind}_active"] = fixed
+		_gate_windows_on_policy_state(
+			devices_time_data, bedtime_enabled_today, schooltime_enabled_today, child_name
+		)
+
+		# Update device cache with real lock states from API
+		current_time = time.time()
+		for device in devices:
+			device_id = device["id"]
+
+			# Check if we have a pending lock state change (within last 5 seconds).
+			# Only the lock state is provisional: the time data below must be
+			# copied whatever the lock state, otherwise the refresh that follows
+			# a lock or unlock from HA leaves the device without its daily limit
+			# fields and the child-level daily_limit_enabled aggregate reads
+			# False for one poll (the switch blinked off, and strict mode
+			# "re-enabled" a limit nobody had touched).
+			locked = device_lock_states.get(device_id, False)
+			if device_id in self._pending_lock_states:
+				pending_locked, timestamp = self._pending_lock_states[device_id]
+				age = current_time - timestamp
+
+				if age < 5.0:  # Use pending state for 5 seconds
+					locked = pending_locked
+					_LOGGER.debug(
+						f"Using pending lock state for {device_id}: {pending_locked} "
+						f"(age: {age:.1f}s, API says: {device_lock_states.get(device_id)})"
+					)
+				else:
+					# Expired, remove from pending
+					del self._pending_lock_states[device_id]
+
+			# Use real lock state from API if available, otherwise default to False;
+			# None when it was never read since this start (unknown, not unlocked)
+			device["locked"] = None if locks_unknown and device_id not in self._pending_lock_states else locked
+
+			# Enrich device with time data from devices_time_data
+			if device_id in devices_time_data:
+				time_data = devices_time_data[device_id]
+				device["total_allowed_minutes"] = time_data.get("total_allowed_minutes")
+				device["used_minutes"] = time_data.get("used_minutes")
+				device["remaining_minutes"] = time_data.get("remaining_minutes")
+				device["daily_limit_enabled"] = time_data.get("daily_limit_enabled")
+				device["daily_limit_minutes"] = time_data.get("daily_limit_minutes")
+				device["daily_limit_remaining"] = time_data.get("daily_limit_remaining")
+				device["bedtime_window"] = time_data.get("bedtime_window")
+				device["schooltime_window"] = time_data.get("schooltime_window")
+				device["bedtime_active"] = time_data.get("bedtime_active")
+				device["schooltime_active"] = time_data.get("schooltime_active")
+				device["bonus_minutes"] = time_data.get("bonus_minutes")
+				device["bonus_override_id"] = time_data.get("bonus_override_id")
+
+		# Aggregate daily_limit_enabled from devices
+		# If ANY device has daily_limit enabled, consider it globally enabled;
+		# unknown (None) when no device reports today's row
+		states = [device.get("daily_limit_enabled") for device in devices]
+		daily_limit_enabled = True if True in states else (False if False in states else None)
+		# The app's switch wins when it was read: today's rows keep an
+		# override's "on" after the limit is switched off
+		if daily_limit_switch is not None:
+			daily_limit_enabled = daily_limit_switch
+		_LOGGER.debug(f"Aggregated daily_limit_enabled for {child_name}: {daily_limit_enabled}")
+
+		# Compute daily screen time for this child from the already-fetched
+		# apps/usage data (avoids a duplicate appsandusage API call per child)
+		screen_time = None
+		try:
+			screen_time = await self.client.async_get_daily_screen_time(
+				account_id=child_id, data=apps_usage_data
+			)
+			# computed from cached sessions: only while they are recent
+			if cached_devices is not None and not self._day_cache(child_id, "screen", cached_today):
+				screen_time = None
+			_LOGGER.debug(
+				f"Successfully fetched screen time for {child_name}: {screen_time['formatted']} "
+				f"({len(screen_time['app_breakdown'])} apps)"
+			)
+		except SessionExpiredError:
+			raise  # Re-raise to trigger auth notification
+		except Exception as err:
+			self._fetch_failed(f"Failed to fetch screen time data for {child_name}", err)
+			# Try to recover from last known data cache
+			screen_time = self._day_cache(child_id, "screen", cached_today).get("screen_time")
+			if screen_time:
+				_LOGGER.debug(f"Using cached screen time for {child_name}")
+
+		# Fetch location data for this child (if enabled)
+		location = None
+		if self._location_tracking_enabled:
+			try:
+				location = await location_read
+				if location:
+					# Resolve source device name from device ID
+					source_device_id = location.get("source_device_id")
+					source_device_name = None
+					if source_device_id:
+						for device in devices:
+							if device.get("id") == source_device_id:
+								source_device_name = device.get("name")
+								break
+					location["source_device_name"] = source_device_name
+					_LOGGER.debug(f"Fetched location for {child_name}")
+			except SessionExpiredError:
+				raise  # Re-raise to trigger auth notification
+			except Exception as err:
+				self._fetch_failed(f"Failed to fetch location data for {child_name}", err)
+				# Keep the last position: a cleared one sends the tracker to
+				# unknown and fires zone automations on a Google hiccup
+				location = cached_child.get("location")
+
+		# Who can call and text the child (select entity). One call per
+		# child; on a transient error keep the last known level.
+		contact_restriction = None
+		try:
+			contact_restriction = await contacts_read
+		except SessionExpiredError:
+			raise  # Re-raise to trigger auth notification
+		except Exception as err:
+			self._fetch_failed(f"Failed to fetch contact restriction for {child_name}", err)
+			contact_restriction = cached_child.get("contact_restriction")
+
+		# Battery of each device. One call per child; on a transient error
+		# keep the last readings.
+		device_batteries = {}
+		try:
+			device_batteries = await batteries_read
+		except SessionExpiredError:
+			raise  # Re-raise to trigger auth notification
+		except Exception as err:
+			self._fetch_failed(f"Failed to fetch device batteries for {child_name}", err)
+			device_batteries = cached_child.get("device_batteries", {})
+
+		websites = await websites_read
+		play_settings = await play_read
+
+		# Store data for this child
+		child_data = {
+			"child": child,
+			"child_id": child_id,
+			"child_name": child_name,
+			"devices": devices,
+			"time_limit_fresh": time_limit_fresh,
+			"applied_limits_fresh": applied_limits_fresh,
+			"screen_time": screen_time,
+			"location": location,
+			"contact_restriction": contact_restriction,
+			"device_batteries": device_batteries,
+			"websites": websites,
+			"play_settings": play_settings,
+			"apps": apps_usage_data.get("apps", []) if apps_usage_data else [],
+			"app_usage_sessions": apps_usage_data.get("appUsageSessions", []) if apps_usage_data else [],
+			"bedtime_enabled": bedtime_enabled,
+			"school_time_enabled": school_time_enabled,
+			# Effective state for today (issue #114) — read from
+			# appliedTimeLimits, which already merges weekly policy with
+			# daily overrides. The switches use these instead of the
+			# weekly-only revisions above.
+			"bedtime_enabled_today": bedtime_enabled_today,
+			"school_time_enabled_today": schooltime_enabled_today,
+			# Whether a school time window exists in today's weekly policy,
+			# independent of any "today only" override (issue #140).
+			"school_time_scheduled_today": school_time_scheduled_today,
+			# Today's explicit school time override from timeLimit (True on, False
+			# off), None when none: tells strict mode a "today only" change apart
+			# from a day without school time
+			"school_time_today_override": school_time_today_override,
+			"bedtime_schedule": bedtime_schedule,
+			"school_time_schedule": school_time_schedule,
+			"daily_limit_week": daily_limit_week_rows,
+			"daily_limit_enabled": daily_limit_enabled,
+			"downtime_unlimited_apps": downtime_unlimited_apps,
+			"devices_time_data": devices_time_data,
+		}
+		return child_data
+
+	async def async_setup_client(self) -> None:
+		"""Set up the client (cookies from the add-on) without fetching anything."""
+		await self._async_setup_client()
 
 	async def _async_setup_client(self) -> None:
 		"""Set up the Family Link client."""
@@ -1373,6 +1578,10 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# restored right after it, decide who is protected; until then every
 			# child would read the option's state
 			return
+		if getattr(self, "_restored", False):
+			# Saved data from before the start, not Google's answer: nothing to
+			# correct until the first refresh brings fresh data
+			return
 		for child_data in data.get("children_data", []):
 			child_id = child_data.get("child_id")
 			if not child_id or not self.is_strict_mode_enabled(child_id):
@@ -1657,6 +1866,10 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 	async def async_cleanup(self) -> None:
 		"""Clean up coordinator resources."""
+		if getattr(self, "_last_data_saved", None) is not None and self.data_fresh and self._last_known_data:
+			# Written now: a write still pending would land after the next
+			# setup's own and put older data back
+			await self._async_save_last_data(self._last_known_data)
 		if self.client is not None:
 			await self.client.async_cleanup()
 			self.client = None
