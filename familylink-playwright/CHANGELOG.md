@@ -2,6 +2,14 @@
 
 All notable changes to the Google Family Link Auth Add-on will be documented in this file.
 
+## [1.9.8] - 2026-12-19
+
+### Added
+- **Polish** for the sign-in page and for the add-on's options (#282, thanks to @siwybug). The page follows the language of the browser that opens it, as for French. The noVNC welcome banner stays in English.
+
+### Changed
+- Playwright is pinned to 1.65.2, the version the add-on already shipped, and each architecture is built on a runner of its own.
+
 ## [1.9.7] - 2026-12-06
 
 ### Fixed

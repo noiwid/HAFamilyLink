@@ -1,0 +1,23 @@
+configuration:
+  log_level:
+    name: Poziom dziennika
+    description: Określa, jak szczegółowe informacje dodatek zapisuje w dzienniku.
+  auth_timeout:
+    name: Czas na zalogowanie
+    description: Maksymalny czas w sekundach na zalogowanie do Google. Dozwolony zakres to 60–600 sekund.
+  session_duration:
+    name: Czas trwania sesji (opcja zgodności)
+    description: To starsza opcja zachowana dla zgodności z poprzednimi wersjami. Czas ważności sesji określa Google.
+  language:
+    name: Język strony logowania
+    description: Wpisz pl-PL, aby wymusić język polski. Puste pole oznacza język przeglądarki użytej do otwarcia strony dodatku.
+  timezone:
+    name: Strefa czasowa przeglądarki
+    description: Wpisz identyfikator strefy czasowej, na przykład Europe/Warsaw.
+  vnc_password:
+    name: Hasło noVNC
+    description: Jeśli pole jest puste, dodatek generuje hasło przy uruchomieniu i zapisuje je w dzienniku. Obsługiwanych jest najwyżej osiem znaków.
+
+network:
+  8099/tcp: Strona logowania do Google. Dostęp powinna mieć tylko sieć lokalna.
+  6080/tcp: Zdalny podgląd przeglądarki zabezpieczony hasłem noVNC.

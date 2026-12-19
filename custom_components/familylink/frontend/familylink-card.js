@@ -1032,15 +1032,15 @@ class FamilyLinkCardEditor extends HTMLElement {
 
 	_render() {
 		if (!this._hass || !this._config) return;
-		const fr = (this._hass.language || '').startsWith('fr');
 		if (!this._form) {
 			this._form = document.createElement('ha-form');
-			this._form.computeLabel = (s) => ({
-				device: fr ? 'Téléphone ou tablette' : 'Phone or tablet', title: fr ? 'Titre' : 'Title',
-				compact: fr ? 'Compact (en-tête et bonus seulement)' : 'Compact (header and bonus only)', language: fr ? 'Langue' : 'Language',
-				bonus: fr ? 'Barre de bonus (+15 / +30 / +60 min)' : 'Bonus bar (+15 / +30 / +60 min)',
-				zoom: 'Zoom', height: fr ? 'Hauteur de la carte (px)' : 'Map height (px)',
-			}[s.name]);
+			// the editor's own labels, in the language of Home Assistant
+			const labels = {
+				en: { device: 'Phone or tablet', title: 'Title', compact: 'Compact (header and bonus only)', language: 'Language', bonus: 'Bonus bar (+15 / +30 / +60 min)', zoom: 'Zoom', height: 'Map height (px)' },
+				fr: { device: 'Téléphone ou tablette', title: 'Titre', compact: 'Compact (en-tête et bonus seulement)', language: 'Langue', bonus: 'Barre de bonus (+15 / +30 / +60 min)', zoom: 'Zoom', height: 'Hauteur de la carte (px)' },
+				pl: { device: 'Telefon lub tablet', title: 'Tytuł', compact: 'Widok kompaktowy (nagłówek i dodatkowy czas)', language: 'Język', bonus: 'Pasek dodatkowego czasu (+15 / +30 / +60 min)', zoom: 'Powiększenie', height: 'Wysokość mapy (piksele)' },
+			};
+			this._form.computeLabel = (s) => (labels[(this._hass.language || 'en').slice(0, 2)] || labels.en)[s.name];
 			this._form.addEventListener('value-changed', (e) => {
 				const config = { ...e.detail.value };
 				if (config.device !== deviceOfEntity(this._hass, this._config.entity)) delete config.entity;  // the device now decides
