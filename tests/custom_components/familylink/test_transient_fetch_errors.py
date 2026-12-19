@@ -93,6 +93,7 @@ async def test_a_failed_read_does_not_serve_yesterday_as_today(cached_at: timede
     assert child["school_time_enabled_today"] is (True if served else None)
     # What does not depend on the day is kept whatever its age: a cleared
     # position fires zone automations, a lock read as lifted fires relocks
+    assert child["applied_limits_stale"] is not served
     assert child["location"] == HOME
     assert [d["locked"] for d in child["devices"]] == [True]
     assert child["devices_time_data"] == (LAST_KNOWN["children_data"][0]["devices_time_data"] if served else {})
@@ -122,6 +123,35 @@ async def test_screen_time_from_old_cached_sessions_is_not_served() -> None:
     child = (await coordinator._async_fetch_data())["children_data"][0]
 
     assert child.get("screen_time") is None
+
+
+async def test_a_failed_apps_and_usage_read_keeps_the_screen_time_as_it_was() -> None:
+    """Computed again without the device list, by_device lost the names and the devices at 0 min."""
+    coordinator = _coordinator()
+    coordinator.client.async_get_apps_and_usage = AsyncMock(side_effect=NetworkError("503"))
+    screen_time = {"total_seconds": 600, "device_screen_time": {DEVICE_ID: {"name": "Phone"}, "tablet": {"name": "Tablet"}}}
+    coordinator._last_known_data = {"children_data": [{**LAST_KNOWN["children_data"][0], "screen_time": screen_time}]}
+
+    child = (await coordinator._async_fetch_data())["children_data"][0]
+
+    assert child["screen_time"] is screen_time
+    coordinator.client.async_get_daily_screen_time.assert_not_awaited()
+
+
+def test_children_names_are_shortened_in_the_log(caplog) -> None:
+    """Logs are pasted in public issues: a first name, alone or in a device name, is not written out."""
+    import logging
+
+    from custom_components.familylink.coordinator import _LOGGER, _NAME_MASK
+
+    _NAME_MASK.add(["Zoé Dupont", None, "X"])
+    caplog.set_level(logging.INFO)
+    _LOGGER.info("Locking %s for child %s", "Galaxy de Zoé", "Zoé Dupont")
+    _LOGGER.info("Zoélie and X keep their names, %d apps", 3)
+
+    assert [r.getMessage() for r in caplog.records] == [
+        "Locking Galaxy de Z*** for child Z***", "Zoélie and X keep their names, 3 apps",
+    ]
 
 
 async def test_a_failed_apps_and_usage_read_keeps_the_cached_devices() -> None:

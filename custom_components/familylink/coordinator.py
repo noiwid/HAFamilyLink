@@ -139,6 +139,42 @@ def _strict_key(action: dict[str, Any]) -> str:
 	)
 
 
+def _bypass_day() -> str:
+	"""The day the countered unlocks are counted on: it ends when a night lock does, so one night adds up."""
+	return (dt_util.now() - timedelta(hours=STRICT_MODE_LOCK_UNTIL_HOUR)).date().isoformat()
+
+
+class _NameMask(logging.Filter):
+	"""Shortens the children's names in the integration's log lines: logs get pasted in public issues."""
+
+	def __init__(self) -> None:
+		super().__init__()
+		self._names: set[str] = set()
+		self._pattern: re.Pattern[str] | None = None
+
+	def add(self, names: Any) -> None:
+		"""Names to mask from now on: each display name, and its words of 3 letters or more."""
+		found = {name.strip() for name in names if isinstance(name, str)}
+		found |= {word for name in found for word in name.split() if len(word) > 2}
+		found = {name for name in found if len(name) > 1} - self._names
+		if found:
+			self._names |= found
+			words = sorted(self._names, key=len, reverse=True)
+			self._pattern = re.compile("|".join(rf"\b{re.escape(word)}\b" for word in words))
+
+	def filter(self, record: logging.LogRecord) -> bool:
+		if self._pattern is not None:
+			message = record.getMessage()
+			masked = self._pattern.sub(lambda found: found.group()[0] + "***", message)
+			if masked != message:
+				record.msg, record.args = masked, None
+		return True
+
+
+_NAME_MASK = _NameMask()
+_LOGGER.addFilter(_NAME_MASK)
+
+
 class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 	"""Class to manage fetching data from the Family Link API."""
 
@@ -147,6 +183,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 	_last_known_at: datetime | None = None
 	# Unlock overrides countered, "child:device:date" -> {override_id: "HH:MM"} (lock bypass notification)
 	_strict_unlocks: dict[str, dict[str, str]] | None = None
+	# The per-child strict mode switches as last set: {"option": the option then, "children": {id: on}}
+	_strict_switches: dict[str, Any] | None = None
 
 	def _fetch_failed(self, message: str, err: Exception) -> None:
 		"""Warn about a failed read at most every 15 minutes, then log it at debug.
@@ -507,6 +545,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				if supervision_info and supervision_info.get("isSupervisedMember"):
 					supervised_children.append(member)
 
+			_NAME_MASK.add((child.get("profile") or {}).get("displayName") for child in supervised_children)
 			_LOGGER.debug(f"Fetched {len(family_members)} family members, {len(supervised_children)} supervised children")
 		except (SessionExpiredError, NetworkError):
 			# A session to refresh, or a Google hiccup that _async_update_data
@@ -728,6 +767,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		bedtime_enabled_today = None
 		schooltime_enabled_today = None
 		applied_limits_fresh = True
+		applied_limits_stale = False  # the read fails and its last values are too old to stand in
 		# True when no lock state of this child was read since this start: every
 		# device's lock is then unknown (None) and its switch unavailable
 		locks_unknown = False
@@ -765,6 +805,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			# Try to recover from last known data cache
 			if cached_child:
 				applied_today = self._day_cache(child_id, "applied", cached_today)
+				applied_limits_stale = not applied_today
 				devices_time_data = applied_today.get("devices_time_data", {})
 				# Without it every device would read unlocked for this poll
 				if not locks_unknown:
@@ -882,16 +923,19 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		# apps/usage data (avoids a duplicate appsandusage API call per child)
 		screen_time = None
 		try:
-			screen_time = await self.client.async_get_daily_screen_time(
-				account_id=child_id, data=apps_usage_data
-			)
-			# computed from cached sessions: only while they are recent
-			if cached_devices is not None and not self._day_cache(child_id, "screen", cached_today):
-				screen_time = None
-			_LOGGER.debug(
-				f"Successfully fetched screen time for {child_name}: {screen_time['formatted']} "
-				f"({len(screen_time['app_breakdown'])} apps)"
-			)
+			if cached_devices is not None:
+				# The apps and usage read failed: the screen time already computed is
+				# kept while recent. Computed again from the cached sessions, it has no
+				# device list to name the devices or to show those at 0 min
+				screen_time = self._day_cache(child_id, "screen", cached_today).get("screen_time")
+			else:
+				screen_time = await self.client.async_get_daily_screen_time(
+					account_id=child_id, data=apps_usage_data
+				)
+				_LOGGER.debug(
+					f"Successfully fetched screen time for {child_name}: {screen_time['formatted']} "
+					f"({len(screen_time['app_breakdown'])} apps)"
+				)
 		except SessionExpiredError:
 			raise  # Re-raise to trigger auth notification
 		except Exception as err:
@@ -958,6 +1002,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"devices": devices,
 			"time_limit_fresh": time_limit_fresh,
 			"applied_limits_fresh": applied_limits_fresh,
+			"applied_limits_stale": applied_limits_stale,
 			"screen_time": screen_time,
 			"location": location,
 			"contact_restriction": contact_restriction,
@@ -1188,6 +1233,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 					entry["values"].pop("daily_limit", None)
 					# 2026-09-03: effective-minutes reference replaced by the weekly values
 					entry["values"].pop("daily_limit_week", None)
+		if isinstance(data, dict) and isinstance(data.get("switches"), dict):
+			self._strict_switches = data["switches"]
 		if isinstance(data, dict) and isinstance(data.get("ha_bonus_until"), dict):
 			# An HA-granted bonus must survive a restart, or the first poll
 			# after it would cancel the bonus as a Google-side one (live test).
@@ -1199,8 +1246,17 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 	def _save_strict_intents(self) -> None:
 		self._strict_store.async_delay_save(
-			lambda: {"intents": self._strict_intents, "ha_bonus_until": self._ha_bonus_until}, 2
+			lambda: {
+				"intents": self._strict_intents, "ha_bonus_until": self._ha_bonus_until,
+				"switches": self._strict_switches,
+			}, 2
 		)
+
+	def saved_strict_mode(self, child_id: str) -> bool | None:
+		"""The child's switch as written when it was last set; None when never written, or the option changed since."""
+		saved = self._strict_switches or {}
+		state = (saved.get("children") or {}).get(child_id)
+		return state if saved.get("option") == self.strict_mode_default and isinstance(state, bool) else None
 
 	def _intents_for(self, child_id: str) -> dict[str, Any]:
 		"""Intents of a child: policy references persist, device decisions expire daily.
@@ -1554,6 +1610,11 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		poll.
 		"""
 		self._strict_mode_children[child_id] = enabled
+		# Written at once: Home Assistant saves an entity's own state every 15 minutes only
+		saved = self._strict_switches or {}
+		others = (saved.get("children") or {}) if saved.get("option") == self.strict_mode_default else {}
+		self._strict_switches = {"option": self.strict_mode_default, "children": {**others, child_id: enabled}}
+		self._save_strict_intents()
 		_LOGGER.info(f"Strict mode {'enabled' if enabled else 'disabled'} for child {child_id}")
 		if enabled and enforce_now:
 			# Control was Google's while strict mode was off: the policies in
@@ -1623,7 +1684,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				del self._strict_attempts[key]
 			today_key = dt_util.now().date().isoformat()
 			self._strict_cooldown = {k: t for k, t in self._strict_cooldown.items() if k.endswith(today_key)}
-			self._strict_unlocks = {k: v for k, v in (self._strict_unlocks or {}).items() if k.endswith(today_key)}
+			self._strict_unlocks = {k: v for k, v in (self._strict_unlocks or {}).items() if k.endswith(_bypass_day())}
 			for action in actions:
 				await self._async_run_strict_action(child_data, action, planned)
 
@@ -1805,7 +1866,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"last_try": last_try,
 		})
 		if name == ACTION_LOCK_DEVICE and device_id:
-			key = f"{child_id}:{device_id}:{dt_util.now().date().isoformat()}"
+			key = f"{child_id}:{device_id}:{_bypass_day()}"
 			if self._strict_unlocks is None:
 				self._strict_unlocks = {}
 			countered = self._strict_unlocks.setdefault(key, {})
@@ -1849,7 +1910,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				{
 					"title": await text("notification_lock_bypassed_title"),
 					"message": "\n\n".join(lines),
-					"notification_id": f"familylink_lock_bypassed_{child_id}_{device_id}_{dt_util.now().date().isoformat()}",
+					"notification_id": f"familylink_lock_bypassed_{child_id}_{device_id}_{_bypass_day()}",
 				},
 			)
 		except Exception as err:

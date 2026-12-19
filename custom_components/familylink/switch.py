@@ -168,13 +168,21 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
 		Not once Google dropped the device, nor while its lock state is unknown
 		(None): Google's applied limits were not read since this start, and the
-		saved one may be lifted.
+		saved one may be lifted. Not either once those limits could not be read
+		for so long that the last ones no longer stand in: an unlocked device
+		would read usable in the middle of a bedtime.
 		"""
 		device = self._get_current_device()
+		limits_stale = any(
+			child.get("applied_limits_stale")
+			for child in (self.coordinator.data or {}).get("children_data", [])
+			if child.get("child_id") == self._child_id
+		)
 		return (
 			self.coordinator.last_update_success
 			and device_is_listed(self.coordinator.data, self._child_id, self._device_id)
 			and not (device and device.get("locked", False) is None)
+			and not (limits_stale and not (device or {}).get("locked"))
 		)
 
 	@property
@@ -775,13 +783,18 @@ class FamilyLinkStrictModeSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity)
 		The option mirrors the switches only while every child is in the same
 		state: with one child strict and the other not, the option alone would
 		put both in the same state at every restart. A changed option (options
-		screen) still wins: the option in force is kept with the state.
+		screen) still wins: the option in force is kept with the state. The
+		state the integration wrote when the switch was last set comes first:
+		Home Assistant's own copy can be 15 minutes old after a crash.
 		"""
 		await super().async_added_to_hass()
 		enabled = self.coordinator.strict_mode_default
+		saved = self.coordinator.saved_strict_mode(self._child_id)
 		last_state = await self.async_get_last_state()
 		last_extra = await self.async_get_last_extra_data()
-		if (
+		if saved is not None:
+			enabled = saved
+		elif (
 			last_state is not None
 			and last_state.state in (STATE_ON, STATE_OFF)
 			and last_extra is not None

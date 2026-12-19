@@ -52,6 +52,7 @@ class FakeClient:
         self.request_timeout = 30
         self.lock_keeps_allowed_apps = False
         self.fail_applied = False  # only the applied limits (lock states) read fails
+        self.fail_apps = False  # only the apps and usage (device list) read fails
 
     async def _answer(self) -> None:
         await self.gate.wait()
@@ -73,6 +74,8 @@ class FakeClient:
 
     async def async_get_apps_and_usage(self, account_id: str) -> dict[str, Any]:
         await self._answer()
+        if self.fail_apps:
+            raise coordinator_module.NetworkError("503")
         return {"apps": [], "appUsageSessions": [], "deviceInfo": [
             {"deviceId": device, "displayInfo": {"friendlyName": "Phone", "model": "Pixel"},
              "capabilityInfo": {"capabilities": CAPS}}
@@ -343,6 +346,29 @@ async def test_a_device_added_while_stopped_reloads_the_entry(hass, hass_storage
     reload.assert_called_once_with(entry.entry_id)
     saved = hass_storage[f"{DOMAIN}.{entry.entry_id}.last_data"]["data"]["data"]
     assert [d["id"] for d in saved["children_data"][0]["devices"]] == [DEVICE_ID]
+
+
+async def test_no_reload_when_the_first_refresh_misses_the_device_list(hass, hass_storage, entry, client) -> None:
+    """A 503 on the device list right after the start: the saved devices stand in, nothing is recreated."""
+    _save(hass_storage, entry, _saved(locked=True))
+    client.locked = True
+    client.fail_apps = True
+    await _start(hass, entry)
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await _release(hass, client)
+    reload.assert_not_called()
+    assert hass.states.get(_lock_switch(hass)).state == "off"
+
+
+def test_the_saved_copy_builds_the_same_entities() -> None:
+    """Otherwise every start would find a change and reload."""
+    data = {"children_data": [{
+        "child_id": "2", "child_name": "Alex", "location": {"latitude": 1.0},
+        "devices": [{"id": "phone", "capabilities": CAPS}], "devices_time_data": {"tablet": {}},
+    }]}
+    saved = coordinator_module.FamilyLinkDataUpdateCoordinator._last_data_payload(data)["data"]
+    assert coordinator_module.entity_layout(saved) == coordinator_module.entity_layout(data)
 
 
 async def test_children_are_fetched_together(hass, entry, client, monkeypatch) -> None:

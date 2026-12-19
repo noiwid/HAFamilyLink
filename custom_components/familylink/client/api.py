@@ -450,7 +450,7 @@ class FamilyLinkClient:
 			supervision_info = member.get("memberSupervisionInfo")
 			if supervision_info and supervision_info.get("isSupervisedMember"):
 				self._account_id = member["userId"]
-				_LOGGER.info(f"Found supervised child: {member['profile']['displayName']} (ID: {self._account_id})")
+				_LOGGER.debug(f"Found supervised child {self._account_id}")
 				return self._account_id
 
 		raise ValueError("No supervised child found in family")

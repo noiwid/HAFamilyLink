@@ -115,10 +115,10 @@ async def test_every_unlock_of_the_night_is_countered(monkeypatch) -> None:
     # Deleted, not locked: no strict mode lock to lift in the morning
     assert coordinator._intents_for(CHILD)["devices"] == {}
 
-    # One notification per device and day, updated from the 2nd unlock on
+    # One notification per device and night (00:35 still counts on the day before), updated from the 2nd unlock on
     notes = _notifications(coordinator)
     assert len(notes) == 4
-    assert {n["notification_id"] for n in notes} == {f"familylink_lock_bypassed_{CHILD}_{DEVICE}_2026-12-05"}
+    assert {n["notification_id"] for n in notes} == {f"familylink_lock_bypassed_{CHILD}_{DEVICE}_2026-12-04"}
     assert "Unlocked 5 times" in notes[-1]["message"]
     assert "00:35" in notes[-1]["message"]
     assert notes[-1]["title"] == "Google Family Link - Lock bypassed"
@@ -247,6 +247,26 @@ async def test_a_lock_from_ha_that_vanished_without_an_override_is_never_given_u
         coordinator._pending_lock_states.clear()
         await coordinator._async_enforce_strict_mode({"children_data": [_child(None, bedtime_active=False)]})
     assert coordinator.client.async_control_device.await_count == 5
+
+
+async def test_unlocks_on_both_sides_of_midnight_add_up(monkeypatch) -> None:
+    """Unlocked at 23:50 and at 00:10: the second one notifies, the count does not restart at midnight."""
+    clock, now = [1_000_000.0], [datetime(2026, 12, 5, 23, 50)]
+    monkeypatch.setattr(coordinator_module.time, "time", lambda: clock[0])
+    monkeypatch.setattr(coordinator_module.dt_util, "now", lambda: now[0])
+    coordinator = _coordinator()
+    coordinator._intents_for(CHILD)["devices"][DEVICE] = "lock"
+
+    for override_id, at in (("A", now[0]), ("B", datetime(2026, 12, 6, 0, 10))):
+        clock[0] += 1200
+        now[0] = at
+        coordinator._pending_lock_states.clear()
+        assert not _notifications(coordinator)
+        await coordinator._async_enforce_strict_mode({"children_data": [_child(override_id, bedtime_active=False)]})
+
+    note = _notifications(coordinator)[-1]
+    assert "Unlocked 2 times" in note["message"] and "00:10" in note["message"]
+    assert note["notification_id"].endswith("2026-12-05")
 
 
 async def test_notification_in_the_language_of_home_assistant(monkeypatch) -> None:

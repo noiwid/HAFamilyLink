@@ -36,6 +36,14 @@ def test_controls_are_unavailable_once_dropped_or_without_data():
 		assert not any(entity.available for entity in _entities(coordinator))
 
 
+def test_a_device_whose_limits_could_not_be_read_for_long_is_not_shown_usable():
+	"""The applied limits read fails: the switch holds on the last values, then goes unavailable unless locked."""
+	for stale, locked, available in ((False, False, True), (True, False, False), (True, True, True)):
+		child = {"child_id": CHILD, "devices": [{"id": "tablet", "locked": locked}], "applied_limits_stale": stale}
+		coordinator = SimpleNamespace(last_update_success=True, data={"children_data": [child]})
+		assert next(_entities(coordinator)).available is available
+
+
 def test_a_child_missing_from_the_data_says_nothing_about_its_devices():
 	coordinator = SimpleNamespace(last_update_success=True, data={"children_data": []})
 	assert all(entity.available for entity in _entities(coordinator))
