@@ -108,6 +108,7 @@ def _client(data: list | None) -> tuple[FamilyLinkClient, MagicMock]:
     client.is_authenticated = MagicMock(return_value=True)
     client._get_cookie_header = MagicMock(return_value="SID=x")
     session = MagicMock()
+    session.put = MagicMock(return_value=_Response())
     session.post = MagicMock(return_value=_Response())
     client._get_session = AsyncMock(return_value=session)
     client._async_get_weekly_schedule_data = AsyncMock(return_value=data)
@@ -121,10 +122,10 @@ async def test_weekly_write_targets_the_school_time_slot() -> None:
 
     assert await client.async_set_school_time("08:00", "12:10", day=5, account_id=ACCOUNT_ID)
 
-    url = session.post.call_args.args[0]
-    kwargs = session.post.call_args.kwargs
+    url = session.put.call_args.args[0]
+    kwargs = session.put.call_args.kwargs
     assert url.endswith(f"/people/{ACCOUNT_ID}/timeLimit:update")
-    assert kwargs["params"] == {"$httpMethod": "PUT"}
+    assert "params" not in kwargs
     assert json.loads(kwargs["data"]) == [
         None,
         ACCOUNT_ID,
@@ -141,7 +142,7 @@ async def test_weekly_write_names_the_slot_of_a_day_with_a_break() -> None:
         "08:15", "13:00", day=2, account_id=ACCOUNT_ID, slot_id=SCHOOL_TUESDAY_MORNING
     )
 
-    payload = json.loads(session.post.call_args.kwargs["data"])
+    payload = json.loads(session.put.call_args.kwargs["data"])
     assert payload[2][0][3] == [[SCHOOL_TUESDAY_MORNING, [8, 15], [13, 0]]]
 
 
@@ -206,7 +207,7 @@ async def test_weekly_write_fails_without_a_slot_for_the_day() -> None:
     client, session = _client(_time_limit_data())
 
     assert not await client.async_set_school_time("08:00", "12:10", day=3, account_id=ACCOUNT_ID)
-    session.post.assert_not_called()
+    session.put.assert_not_called()
 
 
 @pytest.mark.parametrize(("start", "end"), [("12:10", "08:00"), ("08:00", "08:00"), ("25:00", "26:00")])
@@ -319,12 +320,12 @@ async def test_windows_write_rewrites_each_slot_of_the_day_in_order() -> None:
         [("08:30", "12:00"), ("13:30", "15:30")], day=2, account_id=ACCOUNT_ID
     )
 
-    payloads = [json.loads(call.kwargs["data"]) for call in session.post.call_args_list]
+    payloads = [json.loads(call.kwargs["data"]) for call in session.put.call_args_list]
     assert [p[2][0][3] for p in payloads] == [
         [[SCHOOL_TUESDAY_MORNING, [8, 30], [12, 0]]],
         [[SCHOOL_TUESDAY_AFTERNOON, [13, 30], [15, 30]]],
     ]
-    assert all(call.kwargs["params"] == {"$httpMethod": "PUT"} for call in session.post.call_args_list)
+    assert all("params" not in call.kwargs for call in session.put.call_args_list)
 
 
 async def test_windows_write_sets_a_single_window_day_too() -> None:
@@ -332,11 +333,11 @@ async def test_windows_write_sets_a_single_window_day_too() -> None:
 
     assert await client.async_set_school_time_windows([("08:00", "12:10")], day=5, account_id=ACCOUNT_ID)
 
-    assert json.loads(session.post.call_args.kwargs["data"])[2][0][3] == [[SCHOOL_FRIDAY, [8, 0], [12, 10]]]
+    assert json.loads(session.put.call_args.kwargs["data"])[2][0][3] == [[SCHOOL_FRIDAY, [8, 0], [12, 10]]]
 
 
 def _blocks(session) -> list:
-    return [json.loads(call.kwargs["data"])[2][0] for call in session.post.call_args_list]
+    return [json.loads(call.kwargs["data"])[2][0] for call in session.put.call_args_list]
 
 
 async def test_windows_write_adds_a_break_in_one_call_with_the_kept_slot() -> None:
@@ -380,7 +381,7 @@ async def test_windows_write_fails_without_a_slot_for_the_day() -> None:
 
     assert not await client.async_set_school_time_windows([("08:00", "12:00")], day=3, account_id=ACCOUNT_ID)
 
-    session.post.assert_not_called()
+    session.put.assert_not_called()
 
 
 @pytest.mark.parametrize("windows", [[], [("08:00", "10:00"), ("10:30", "12:00"), ("13:00", "15:00")]])
@@ -390,7 +391,7 @@ async def test_windows_write_refuses_none_or_more_than_two(windows) -> None:
 
     assert not await client.async_set_school_time_windows(windows, day=2, account_id=ACCOUNT_ID)
 
-    session.post.assert_not_called()
+    session.put.assert_not_called()
 
 
 async def test_windows_write_fails_without_a_rule_id_to_create_a_slot() -> None:
@@ -403,18 +404,18 @@ async def test_windows_write_fails_without_a_rule_id_to_create_a_slot() -> None:
         [("08:00", "12:00"), ("13:00", "15:00")], day=5, account_id=ACCOUNT_ID
     )
 
-    session.post.assert_not_called()
+    session.put.assert_not_called()
 
 
 async def test_windows_write_fails_when_google_refuses_the_break_change() -> None:
     client, session = _client(_time_limit_data())
-    session.post = MagicMock(return_value=_Response(400))
+    session.put = MagicMock(return_value=_Response(400))
 
     assert not await client.async_set_school_time_windows(
         [("08:00", "12:00"), ("13:00", "15:00")], day=5, account_id=ACCOUNT_ID
     )
 
-    assert session.post.call_count == 1
+    assert session.put.call_count == 1
 
 
 @pytest.mark.parametrize(
@@ -432,18 +433,18 @@ async def test_windows_in_the_wrong_order_or_overlapping_are_rejected_before_any
 
     assert not await client.async_set_school_time_windows(windows, day=2, account_id=ACCOUNT_ID)
 
-    session.post.assert_not_called()
+    session.put.assert_not_called()
 
 
 async def test_windows_write_stops_at_the_first_refused_slot() -> None:
     client, session = _client(_time_limit_data_with_break())
-    session.post = MagicMock(side_effect=[_Response(200), _Response(400)])
+    session.put = MagicMock(side_effect=[_Response(200), _Response(400)])
 
     assert not await client.async_set_school_time_windows(
         [("08:00", "12:00"), ("13:00", "15:00")], day=2, account_id=ACCOUNT_ID
     )
 
-    assert session.post.call_count == 2
+    assert session.put.call_count == 2
 
 
 async def test_service_passes_the_windows_of_the_day_to_the_client(hass, services) -> None:
@@ -498,7 +499,7 @@ async def test_day_switch_off_sends_the_state_of_each_slot_of_the_day() -> None:
         [None, None, [[SCHOOL_TUESDAY_MORNING, 1]], None, None, None],
         [None, None, [[SCHOOL_TUESDAY_AFTERNOON, 1]], None, None, None],
     ]
-    assert all(call.kwargs["params"] == {"$httpMethod": "PUT"} for call in session.post.call_args_list)
+    assert all("params" not in call.kwargs for call in session.put.call_args_list)
 
 
 async def test_day_switch_on_sends_state_two() -> None:
@@ -514,7 +515,7 @@ async def test_day_switch_fails_without_a_slot_for_the_day() -> None:
 
     assert not await client.async_set_school_time_day_enabled(False, day=3, account_id=ACCOUNT_ID)
 
-    session.post.assert_not_called()
+    session.put.assert_not_called()
 
 
 async def test_service_passes_enabled_to_the_client(hass, services) -> None:

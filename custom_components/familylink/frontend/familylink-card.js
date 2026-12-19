@@ -29,6 +29,7 @@ const STR = {
 		tip_custom: 'Bonus of a custom duration', bonus: 'Bonus', bonus_min: 'Bonus minutes', bonus_sub: "Added to today's limit",
 		daily_limit: 'Daily limit', bedtime: 'Bedtime', school: 'School', day_settings: 'Day settings', limit_day: 'Screen time allowed that day', today_only: 'Only today, on this device', today_only_sub: 'Off: every {d}, all devices',
 		bed_from: 'Bedtime from', bed_midnight: 'Saved as 23:59 (midnight, end of the day)', bed_to: 'Bedtime until', steps: 'In 15 min steps', school_from: 'School from', school_to: 'School until',
+		unlisted: 'Google no longer lists this device: it has not been online for about 30 days, or it was removed from Family Link. Connect it to the internet to bring it back here.',
 		pick_device: 'Choose a phone or tablet, not the child.',
 		pause: 'Paused', pause_sub: 'Stays installed, resumes with its previous rule', cur_paused: 'Currently paused',
 		web: 'Web', web_hint: "Chrome on all of the child's devices", f_approved: 'Only approved sites', f_filtered: 'Try to block explicit sites',
@@ -62,6 +63,7 @@ const STR = {
 		tip_custom: 'Bonus mit eigener Dauer', bonus: 'Bonus', bonus_min: 'Bonusminuten', bonus_sub: 'Wird zum heutigen Limit addiert',
 		daily_limit: 'Tageslimit', bedtime: 'Schlafenszeit', school: 'Schule', day_settings: 'Einstellungen für den Tag', limit_day: 'Erlaubte Bildschirmzeit an diesem Tag', today_only: 'Nur heute, auf diesem Gerät', today_only_sub: 'Aus: jeden {d}, alle Geräte',
 		bed_from: 'Schlafenszeit ab', bed_midnight: 'Gespeichert als 23:59 (Mitternacht, Ende des Tages)', bed_to: 'Schlafenszeit bis', steps: 'In 15-Minuten-Schritten', school_from: 'Schule ab', school_to: 'Schule bis',
+		unlisted: 'Google führt dieses Gerät nicht mehr auf: Es war seit etwa 30 Tagen nicht online oder wurde aus Family Link entfernt. Verbinde es mit dem Internet, damit es hier wieder erscheint.',
 		pick_device: 'Bitte ein Handy oder Tablet wählen, nicht das Kind.',
 		pause: 'Pausiert', pause_sub: 'Bleibt installiert und gilt danach wieder mit der vorherigen Regel', cur_paused: 'Derzeit pausiert',
 		web: 'Web', web_hint: 'Chrome auf allen Geräten des Kindes', f_approved: 'Nur genehmigte Websites', f_filtered: 'Anstößige Websites möglichst blockieren',
@@ -96,6 +98,7 @@ const STR = {
 		tip_custom: "Bonus d'une durée au choix", bonus: 'Bonus', bonus_min: 'Minutes de bonus', bonus_sub: "Ajoutées à la limite d'aujourd'hui",
 		daily_limit: 'Limite du jour', bedtime: 'Coucher', school: 'École', day_settings: 'Réglage du jour', limit_day: "Temps d'écran autorisé ce jour-là", today_only: "Aujourd'hui seulement, sur cet appareil", today_only_sub: 'Désactivé : chaque {d}, tous les appareils',
 		bed_from: 'Coucher à partir de', bed_midnight: 'Enregistré à 23:59 (minuit, fin de journée)', bed_to: "Coucher jusqu'à", steps: 'Par pas de 15 min', school_from: 'École à partir de', school_to: "École jusqu'à",
+		unlisted: 'Google ne liste plus cet appareil : il ne s’est pas connecté depuis environ 30 jours, ou il a été retiré de Family Link. Connectez-le à Internet pour le retrouver ici.',
 		pick_device: "Choisissez un téléphone ou une tablette, pas l'enfant.",
 		pause: 'En pause', pause_sub: "Reste installée, reprend avec sa règle d'avant", cur_paused: 'Actuellement en pause',
 		web: 'Web', web_hint: "Chrome sur tous les appareils de l'enfant", f_approved: 'Sites approuvés seulement', f_filtered: 'Bloquer les sites explicites',
@@ -130,6 +133,7 @@ const STR = {
 		tip_custom: 'Bonus met een eigen duur', bonus: 'Bonus', bonus_min: 'Bonusminuten', bonus_sub: 'Toegevoegd aan de limiet van vandaag',
 		daily_limit: 'Daglimiet', bedtime: 'Bedtijd', school: 'School', day_settings: 'Daginstellingen', limit_day: 'Toegestane schermtijd op die dag', today_only: 'Alleen vandaag, op dit apparaat', today_only_sub: 'Uit: elke {d}, alle apparaten',
 		bed_from: 'Bedtijd vanaf', bed_midnight: 'Opgeslagen als 23:59 (middernacht, einde van de dag)', bed_to: 'Bedtijd tot', steps: 'In stappen van 15 min', school_from: 'School vanaf', school_to: 'School tot',
+		unlisted: 'Google toont dit apparaat niet meer: het is ongeveer 30 dagen niet online geweest of uit Family Link verwijderd. Verbind het met internet om het hier terug te zien.',
 		pick_device: 'Kies een telefoon of tablet, niet het kind.',
 		pause: 'Gepauzeerd', pause_sub: 'Blijft geïnstalleerd, hervat met de vorige regel', cur_paused: 'Momenteel gepauzeerd',
 		web: 'Web', web_hint: 'Chrome op alle apparaten van het kind', f_approved: 'Alleen goedgekeurde sites', f_filtered: 'Probeer expliciete sites te blokkeren',
@@ -169,6 +173,7 @@ STR.pl = {
     daily_limit: 'Dzienny limit', bedtime: 'Pora snu', school: 'Szkoła', day_settings: 'Ustawienia dnia',
     limit_day: 'Dozwolony czas ekranowy tego dnia', today_only: 'Tylko dzisiaj, na tym urządzeniu', today_only_sub: 'Wyłączone: każdy {d}, wszystkie urządzenia', bed_from: 'Pora snu od', bed_midnight: 'Zapisane jako 23:59 (północ, koniec dnia)', bed_to: 'Pora snu do',
     steps: 'Co 15 minut', school_from: 'Zajęcia od', school_to: 'Zajęcia do',
+    unlisted: 'Google nie pokazuje już tego urządzenia: od około 30 dni nie było online albo usunięto je z Family Link. Połącz je z internetem, aby znów się tu pojawiło.',
     pick_device: 'Wybierz telefon lub tablet, a nie profil dziecka.',
     pause: 'Wstrzymana', pause_sub: 'Pozostaje zainstalowana; później wróci do poprzednich ustawień', cur_paused: 'Obecnie wstrzymana',
     web: 'Internet', web_hint: 'Chrome na wszystkich urządzeniach dziecka',
@@ -213,6 +218,7 @@ STR.es = {
 	tip_custom: 'Tiempo extra de duración personalizada', bonus: 'Tiempo extra', bonus_min: 'Minutos extra', bonus_sub: 'Se suma al límite de hoy',
 	daily_limit: 'Límite diario', bedtime: 'Hora de dormir', school: 'Colegio', day_settings: 'Ajustes del día', limit_day: 'Tiempo de pantalla permitido ese día', today_only: 'Solo hoy, en este dispositivo', today_only_sub: 'Desactivado: cada {d}, todos los dispositivos',
 	bed_from: 'Hora de dormir desde', bed_midnight: 'Se guarda como 23:59 (medianoche, final del día)', bed_to: 'Hora de dormir hasta', steps: 'En pasos de 15 min', school_from: 'Colegio desde', school_to: 'Colegio hasta',
+	unlisted: 'Google ya no muestra este dispositivo: lleva unos 30 días sin conectarse o se quitó de Family Link. Conéctalo a internet para volver a verlo aquí.',
 	pick_device: 'Elige un teléfono o una tableta, no al niño.',
 	pause: 'En pausa', pause_sub: 'Sigue instalada y vuelve a su regla anterior', cur_paused: 'En pausa actualmente',
 	web: 'Web', web_hint: 'Chrome en todos los dispositivos del niño', f_approved: 'Solo sitios aprobados', f_filtered: 'Intentar bloquear sitios explícitos',
@@ -290,6 +296,8 @@ class FamilyLinkCard extends HTMLElement {
 
 	set hass(hass) {
 		this._hass = hass;
+		// a device Google dropped came back: its switch is available again, look everything up again
+		if (this._map && !this._map.listed && this._on(this._d('lock'))) this._map = null;
 		if (!this._map) return this._resolve();
 		const seen = this._watched().map((id) => (hass.states[id] ? hass.states[id].last_updated : 'x')).join('|') + hass.language;
 		if (seen === this._seen) return;
@@ -305,7 +313,7 @@ class FamilyLinkCard extends HTMLElement {
 				// _resolving stays set: the message stays until the config changes, no new lookup per state change
 				return this._shell(`<div class="msg err">${this._t('pick_device')}</div>`);
 			}
-			this._map = { child: { ...(found.child || {}), ...(over.child || {}) }, device: { ...(found.device || {}), ...(over.device || {}) } };
+			this._map = { child: { ...(found.child || {}), ...(over.child || {}) }, device: { ...(found.device || {}), ...(over.device || {}) }, listed: found.listed !== false };
 			this._resolving = null;
 			this._seen = '';
 			this.hass = this._hass;
@@ -395,10 +403,11 @@ class FamilyLinkCard extends HTMLElement {
 		const status = own ? t('locked_by').replace('{r}', own[1]) : locked ? (t('why') || {})[lock.attributes.restriction_reason] || ''
 			: next && !['unknown', 'unavailable', '', 'No restrictions'].includes(next.state) ? t('next_tr')(next.state) : '';  // the sensor writes fixed English sentences
 		const reset = this._d('reset_bonus');
+		const gone = !this._map.listed;  // dropped by Google: nothing can be sent to it
 		const press = (role, n, tip) => (this._d(role) ? `<button class="round" data-press="${role}" data-tip="${esc(tip)}"><ha-icon icon="mdi:fast-forward-${n}"></ha-icon></button>` : '');
 		let html = `
 			<div class="head">
-				${lock ? `<button class="lockbtn" data-lock data-tip="${esc(locked ? t('unlock') : t('lock'))}" aria-label="${esc(locked ? t('unlock') : t('lock'))}"><ha-icon icon="${icon}" style="color:var(${locked ? '--error-color' : '--success-color'})"></ha-icon></button>` : `<ha-icon icon="${icon}"></ha-icon>`}
+				${lock && !gone ? `<button class="lockbtn" data-lock data-tip="${esc(locked ? t('unlock') : t('lock'))}" aria-label="${esc(locked ? t('unlock') : t('lock'))}"><ha-icon icon="${icon}" style="color:var(${locked ? '--error-color' : '--success-color'})"></ha-icon></button>` : `<ha-icon icon="${icon}"></ha-icon>`}
 				<span class="title">${esc(cfg.title || (lock && lock.attributes.friendly_name) || '')}</span>
 				${isNaN(battery) ? '' : `<span class="battery"><ha-icon icon="mdi:battery"></ha-icon>${Math.round(battery)}%</span>`}
 				${this._d('ring') && this._d('ring').state !== 'unavailable' ? `<button class="ringbtn" data-ring data-tip="${esc(t('ring'))}" aria-label="${esc(t('ring'))}"><ha-icon icon="mdi:bell-ring-outline"></ha-icon></button>` : ''}
@@ -406,8 +415,8 @@ class FamilyLinkCard extends HTMLElement {
 				<button class="ringbtn gear" data-settings data-tip="${esc(t('settings'))}" aria-label="${esc(t('settings'))}"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
 			</div>
 			${isNaN(total) ? '' : `<div class="track big"><div style="width:${pct}%"></div></div>`}
-			${window || status ? `<div class="window">${esc(window)}${window && status ? ' · ' : ''}${status ? `<span class="${locked ? 'why' : ''}">${esc(status)}</span>` : ''}</div>` : ''}
-			${cfg.bonus === false ? '' : `<div class="bonus">
+			${gone ? `<div class="msg">${esc(t('unlisted'))}</div>` : window || status ? `<div class="window">${esc(window)}${window && status ? ' · ' : ''}${status ? `<span class="${locked ? 'why' : ''}">${esc(status)}</span>` : ''}</div>` : ''}
+			${cfg.bonus === false || gone ? '' : `<div class="bonus">
 				<button class="round big" data-press="reset_bonus" data-tip="${esc(t('tip_reset'))}" ${reset && reset.state !== 'unavailable' ? '' : 'disabled'}><ha-icon icon="mdi:restart"></ha-icon></button>
 				<div class="btxt"><div>${t('reset')}</div><small>${bonus > 0 ? t('bonus_on').replace('{t}', hm(bonus)) : t('no_bonus')}</small></div>
 				${press('bonus_15min', 15, t('tip_add').replace('{n}', 15))}${press('bonus_30min', 30, t('tip_add').replace('{n}', 30))}${press('bonus_60min', 60, t('tip_add').replace('{n}', 60))}

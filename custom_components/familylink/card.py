@@ -16,6 +16,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 
@@ -28,6 +29,7 @@ from .const import (
 	DOMAIN,
 	STRICT_MODE_RULES,
 )
+from .devices import device_is_listed
 
 try:
 	from homeassistant.components.http import StaticPathConfig
@@ -73,19 +75,21 @@ def card_entities(hass: HomeAssistant, entity_id: str) -> dict[str, Any] | None:
 
 	Roles are the unique id suffixes: ``familylink_<child>_<role>`` for the child,
 	``familylink_<child>_<device>_<role>`` for the device (``lock`` for the device switch).
+	``listed`` is False for a device Google dropped (about 30 days offline).
 	"""
 	registry = er.async_get(hass)
 	entry = registry.async_get(entity_id)
 	if entry is None or entry.platform != DOMAIN:
 		return None
-	# Device ids, to tell a device's entities from the child's ones
-	devices = {
-		device.get("id")
-		for coordinator in hass.data.get(DOMAIN, {}).values()
-		for child in (getattr(coordinator, "data", None) or {}).get("children_data", [])
-		for device in child.get("devices", [])
-	}
 	child_id, _, rest = entry.unique_id.removeprefix(f"{DOMAIN}_").partition("_")
+	# Device ids, to tell a device's entities from the child's ones: from the device
+	# registry, which keeps the devices Google no longer lists
+	devices = {
+		identifier[1].removeprefix(f"{child_id}_")
+		for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.config_entry_id)
+		for identifier in device.identifiers
+		if identifier[0] == DOMAIN and identifier[1].startswith(f"{child_id}_")
+	}
 	device_id = rest.split("_")[0] if rest.split("_")[0] in devices else None
 	prefix = f"{DOMAIN}_{child_id}_"
 	child: dict[str, str] = {}
@@ -100,7 +104,9 @@ def card_entities(hass: HomeAssistant, entity_id: str) -> dict[str, Any] | None:
 				device[tail or "lock"] = other.entity_id
 		else:
 			child[role] = other.entity_id
-	return {"child_id": child_id, "device_id": device_id, "child": child, "device": device}
+	coordinator = hass.data.get(DOMAIN, {}).get(entry.config_entry_id)
+	listed = device_id is None or device_is_listed(getattr(coordinator, "data", None), child_id, device_id)
+	return {"child_id": child_id, "device_id": device_id, "listed": listed, "child": child, "device": device}
 
 
 @websocket_api.websocket_command({vol.Required("type"): "familylink/card_entities", vol.Required("entity_id"): str})

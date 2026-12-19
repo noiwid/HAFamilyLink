@@ -903,9 +903,6 @@
 		"notification_lock_bypassed_count": {
 			"message": "Unlocked {count} times today, strict mode countered each unlock. Last one at {time}."
 		},
-		"notification_lock_bypassed_gave_up": {
-			"message": "Strict mode gave up after {tries} tries: the device may stay unlocked until the state changes."
-		},
 		"notification_lock_bypassed_slowed": {
 			"message": "The unlock resists {tries} tries: strict mode keeps countering it every {minutes} min until the restriction ends."
 		}

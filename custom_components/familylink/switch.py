@@ -34,7 +34,7 @@ from .const import (
 from .permissions import async_check_entity_action
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .exceptions import SessionExpiredError
-from .devices import async_prune_entities, device_supports, ensure_child_device, via_child
+from .devices import async_prune_entities, device_is_listed, device_supports, ensure_child_device, via_child
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -165,7 +165,9 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 	@property
 	def available(self) -> bool:
 		"""Return True if entity is available."""
-		return self.coordinator.last_update_success
+		return self.coordinator.last_update_success and device_is_listed(
+			self.coordinator.data, self._child_id, self._device_id
+		)
 
 	@property
 	def icon(self) -> str:

@@ -16,7 +16,7 @@ from homeassistant.util import slugify
 from .const import CAP_RING, CAPS_BONUS, DOMAIN, LOGGER_NAME
 from .permissions import async_check_entity_action
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import async_prune_entities, device_supports, ensure_child_device
+from .devices import async_prune_entities, device_is_listed, device_supports, ensure_child_device
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -124,7 +124,9 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
 	@property
 	def available(self) -> bool:
 		"""Return True if entity is available."""
-		return self.coordinator.last_update_success
+		return self.coordinator.last_update_success and device_is_listed(
+			self.coordinator.data, self._child_id, self._device_id
+		)
 
 	async def async_press(self) -> None:
 		"""Handle the button press."""
@@ -269,7 +271,9 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
 	@property
 	def available(self) -> bool:
 		"""Return True if entity is available."""
-		return self.coordinator.last_update_success
+		return self.coordinator.last_update_success and device_is_listed(
+			self.coordinator.data, self._child_id, self._device_id
+		)
 
 	async def async_press(self) -> None:
 		"""Handle the button press - ring the device."""

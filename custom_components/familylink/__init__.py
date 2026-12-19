@@ -7,9 +7,10 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 import voluptuous as vol
 from homeassistant.util import dt as dt_util
 
@@ -54,7 +55,7 @@ from .const import (
 from .app_pause import async_remove_app_pause_services, async_setup_app_pause_services
 from .card import async_register_card
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .devices import child_of_device, devices_not_listed_yet, time_limit_device_ids
+from .devices import child_of_device, devices_not_listed_yet, devices_with_entities, time_limit_device_ids
 from .permissions import async_register_guarded_service
 from .website_services import async_remove_website_services, async_setup_website_services
 from .exceptions import FamilyLinkException, NetworkError
@@ -311,6 +312,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 			hass, coordinator._async_enforce_strict_mode(coordinator.data), "familylink strict mode first pass"
 		)
 
+		_reload_for_new_devices(hass, entry, coordinator)
+
 		# Register services
 		await async_setup_services(hass, coordinator)
 		await async_setup_app_pause_services(hass, coordinator)
@@ -334,6 +337,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 			raise ConfigEntryNotReady(f"Failed to connect: {err}") from err
 		_LOGGER.debug("Unexpected error setting up Family Link, will retry: %s", err)
 		raise ConfigEntryNotReady(f"Unexpected error: {err}") from err
+
+
+def _reload_for_new_devices(hass: HomeAssistant, entry: ConfigEntry, coordinator: FamilyLinkDataUpdateCoordinator) -> None:
+	"""Reload the entry when Google lists a device without entities.
+
+	Entities are built once, at setup: a device back online after weeks, or
+	missed by a failed read at start, would stay without them.
+	"""
+	built = devices_with_entities(coordinator.data)
+
+	@callback
+	def _check() -> None:
+		new = devices_with_entities(coordinator.data) - built
+		if new:
+			built.update(new)
+			_LOGGER.info("Google lists %d new Family Link child or device, reloading to add it", len(new))
+			hass.config_entries.async_schedule_reload(entry.entry_id)
+
+	entry.async_on_unload(coordinator.async_add_listener(_check))
 
 
 async def async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1281,3 +1303,23 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 			_LOGGER.debug("Family Link services unregistered")
 
 	return unload_ok
+
+
+async def async_remove_config_entry_device(
+	hass: HomeAssistant, entry: ConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+	"""Let the user delete a device Google no longer lists, e.g. a reset phone.
+
+	A child's hub or a device still in the latest data would come back on the
+	next refresh, so those stay. Without data there is nothing to judge by.
+	"""
+	coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+	data = getattr(coordinator, "data", None)
+	if not data:
+		return False
+	listed = set()
+	for child in data.get("children_data", []):
+		listed.add(child.get("child_id"))
+		for device in child.get("devices", []):
+			listed.add(f"{child.get('child_id')}_{device.get('id')}")
+	return not any(domain == DOMAIN and identifier in listed for domain, identifier in device_entry.identifiers)
