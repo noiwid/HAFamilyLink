@@ -53,10 +53,9 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir --break-system-packages -r requirements.txt
 
-# Install Playwright and its browsers
+# The browser of the Playwright version pinned in requirements.txt
 # Debian-based image supports Playwright on ARM64
-RUN pip3 install --no-cache-dir --break-system-packages playwright && \
-    playwright install --with-deps chromium
+RUN playwright install --with-deps chromium
 
 # The login browser must not reach local files: through noVNC, file:///share/familylink
 # or a file upload dialog would expose the stored session (cookies.enc, .key, api_key).

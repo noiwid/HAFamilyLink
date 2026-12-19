@@ -18,10 +18,26 @@ env:
   IMAGE_NAME: ${{ github.repository_owner }}/familylink-auth
 
 jobs:
-  build-and-push:
+  # Each image is built on a runner of its own architecture: under emulation the
+  # arm64 browser download crashed now and then (Illegal instruction)
+  build:
     # A pre-release only ships the integration; the add-on image does not change
     if: github.event_name != 'release' || !github.event.release.prerelease
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [addon, standalone]
+        arch: [amd64, arm64]
+        include:
+          - image: addon
+            dockerfile: Dockerfile
+          - image: standalone
+            dockerfile: Dockerfile.standalone
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -30,8 +46,60 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (labels)
+        id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+
+      # Pushed without a tag: the publish job gathers both architectures under the tags
+      - name: Build and push ${{ matrix.image }} image for ${{ matrix.arch }}
+        id: build
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: ./familylink-playwright
+          file: ./familylink-playwright/${{ matrix.dockerfile }}
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
+
+      - name: Export the image digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - name: Upload the image digest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.image }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
@@ -89,29 +157,35 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},suffix=-standalone
             type=raw,value=standalone,enable={{is_default_branch}}
 
-      - name: Build and push Home Assistant addon image
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+      - name: Download the add-on image digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          context: ./familylink-playwright
-          file: ./familylink-playwright/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta-addon.outputs.tags }}
-          labels: ${{ steps.meta-addon.outputs.labels }}
-          cache-from: type=gha,scope=addon
-          cache-to: type=gha,mode=max,scope=addon
+          pattern: digests-addon-*
+          path: ${{ runner.temp }}/digests/addon
+          merge-multiple: true
 
-      - name: Build and push standalone Docker image
-        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+      - name: Download the standalone image digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          context: ./familylink-playwright
-          file: ./familylink-playwright/Dockerfile.standalone
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta-standalone.outputs.tags }}
-          labels: ${{ steps.meta-standalone.outputs.labels }}
-          cache-from: type=gha,scope=standalone
-          cache-to: type=gha,mode=max,scope=standalone
+          pattern: digests-standalone-*
+          path: ${{ runner.temp }}/digests/standalone
+          merge-multiple: true
+
+      - name: Publish both architectures under the tags
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          ADDON_META: ${{ steps.meta-addon.outputs.json }}
+          STANDALONE_META: ${{ steps.meta-standalone.outputs.json }}
+        run: |
+          publish() {
+            cd "$RUNNER_TEMP/digests/$1"
+            test "$(ls | wc -l)" -eq 2  # one digest per architecture
+            docker buildx imagetools create \
+              $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$2") \
+              $(printf "$IMAGE@sha256:%s " *)
+          }
+          publish addon "$ADDON_META"
+          publish standalone "$STANDALONE_META"
 
       - name: Summary
         run: |
