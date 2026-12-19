@@ -433,9 +433,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 	@staticmethod
 	def _last_data_payload(data: dict[str, Any]) -> dict[str, Any]:
-		# The saved copy only builds the entities: the family's profiles and the
-		# children's last positions are left out of the file.
-		saved = {key: value for key, value in data.items() if key != "family_members"}
+		# The saved copy only builds the entities: the profiles Google gives (name,
+		# e-mail, picture) and the children's last positions are left out of the file.
+		saved = {key: value for key, value in data.items() if key not in ("family_members", "supervised_children")}
 		saved["children_data"] = [
 			{**child, "location": None} if isinstance(child, dict) else child
 			for child in data.get("children_data") or []
