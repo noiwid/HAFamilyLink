@@ -279,7 +279,8 @@ On these accounts:
 - **bedtime slots are keyed `CAMQ...`** (school time slot format, embedded slot UUID) but carry the **bedtime** policy id at `[7]`; there can be several per day
 - school time slots may be keyed by a **bare UUID**
 - the same shapes appear in `timeLimit` (`data[0][1]`), so its rows are classified the same way (policy id first, prefix second); a prefix-only split reports "bedtime 0 schedules, school 14 schedules"
-- bedtime "today" overrides on these accounts are expected to use the school time shape, `[action, [h,m], [h,m], null, [weekday, bedtime_rule_uuid]]`, and are read as such; the write side (`enable_bedtime` / `disable_bedtime` / `set_bedtime scope=today`) posts the day-code shape with the account's own slot id, not verified on such an account
+- bedtime "today" overrides keep the bedtime shape, `[action, [h,m], [h,m], slot_id]`, with the id of the account's own bedtime slot of that day in place of the fixed day code. Seen in the raw answer published in #151: four overrides written by the official app on a `CAMQ...` account read `[2, [12,30], [8,30], "CAMQA..."]`. The write side (`enable_bedtime` / `disable_bedtime` / `set_bedtime scope=today`) posts the same shape; it is replayed in the tests for a `CAMQ...` id and for a bare UUID, and not yet confirmed live on a bare UUID account (#288)
+- an override in the school time shape, `[action, [h,m], [h,m], null, [weekday, rule_uuid]]`, that names the bedtime policy is still read as a bedtime override; none was seen on a real account
 
 #### 2.4. Lock state & Bonus override (position [0] of device block)
 Position `[0]` of each device block contains either:
