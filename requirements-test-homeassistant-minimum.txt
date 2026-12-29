@@ -1,3 +1,4 @@
+-c constraints-test-homeassistant-minimum.txt
 -c https://raw.githubusercontent.com/home-assistant/core/b61397656ccd8ba98e4212ac81d4d8c526732fd8/homeassistant/package_constraints.txt
 homeassistant==2024.4.0
 josepy==1.14.0
