@@ -1,3 +1,4 @@
+-c constraints-test-addon.txt
 # Auth add-on tests (tests/familylink_playwright), on top of familylink-playwright/requirements.txt
 pytest==9.2.0
 pytest-asyncio==1.4.1.post1

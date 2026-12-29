@@ -20,3 +20,15 @@ To reproduce the minimum-version job, download the
 `pytest-homeassistant-custom-component==0.13.111` wheel with `--no-deps`, extract
 it into a temporary directory, add that directory to `PYTHONPATH`, and run the
 same pytest command. The wheel metadata then registers its plugin automatically.
+
+## Frozen dependencies
+
+Each CI job installs from a requirements file and a `constraints-test-*.txt` file,
+which freezes the indirect dependencies: a new release of one of them cannot break
+the tests on its own.
+
+To update a job, for example with a new Home Assistant version: remove the `-c` line
+of its constraints file from the requirements file, change the versions there, push,
+and once the job is green rewrite the constraints file from the "Successfully
+installed" line of its log. Leave out the packages the requirements already pin,
+then put the `-c` line back.
