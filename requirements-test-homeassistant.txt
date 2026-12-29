@@ -2,3 +2,5 @@
 # Keep the pair aligned when updating (currently Home Assistant 2026.9.0).
 homeassistant==2026.9.0
 pytest-homeassistant-custom-component==0.13.363
+# The harness patches a function that habluetooth 10 removed.
+habluetooth==9.0.0
