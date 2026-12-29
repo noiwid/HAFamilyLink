@@ -219,7 +219,7 @@ The last element of `data` is a list of `[flag, setting]` pairs, e.g. `[[1, 1], 
 [..., [<revisions>], null, [[1, 1], [0, 2]]]
 ```
 - Setting **1** = "Allow apps with unlimited time during downtime": flag **1 = allowed**, **0 = blocked**. Per child, applies to every device. Verified on a live account 2026-10-17 by toggling it in the Family Link app and reading `timeLimit` back.
-- The other pair is not identified; the integration neither reads nor writes it.
+- Setting **2** = the same choice for school time, same flags. Reported in #298, written both ways and read back on a live account 2026-12-29 (setting 1 unchanged). An account that never set it lists no pair 2.
 - Locate the pair by its setting number, not by position, and treat a missing or malformed list as unknown.
 
 ---

@@ -173,6 +173,9 @@
 			"downtime_unlimited_apps": {
 				"name": "Unlimited apps during downtime"
 			},
+			"school_time_unlimited_apps": {
+				"name": "Unlimited apps during school time"
+			},
 			"strict_mode": {
 				"name": "Tamper protection"
 			},

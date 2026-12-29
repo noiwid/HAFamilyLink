@@ -35,6 +35,7 @@ from ..exceptions import (
 )
 from ..schedules import (
 	DOWNTIME_SETTING_UNLIMITED_APPS,
+	SCHOOL_TIME_SETTING_UNLIMITED_APPS,
 	WINDOW_BEDTIME,
 	WINDOW_SCHOOL_TIME,
 	classify_window_row,
@@ -43,7 +44,7 @@ from ..schedules import (
 	daily_limit_week,
 	parse_daily_limit_overrides,
 	parse_daily_limit_schedule,
-	parse_downtime_unlimited_apps,
+	parse_unlimited_apps,
 	find_daily_limit_slot_id,
 	parse_time_string,
 	parse_window_schedule_items,
@@ -2574,14 +2575,27 @@ class FamilyLinkClient:
 			return False
 
 	async def async_set_downtime_unlimited_apps(self, allow: bool, account_id: str | None = None) -> bool:
-		"""Allow or block the apps with unlimited time during downtime.
+		"""Allow or block the apps with unlimited time during downtime."""
+		return await self._async_set_unlimited_apps(
+			DOWNTIME_SETTING_UNLIMITED_APPS, "downtime", allow, account_id
+		)
 
-		The "Allow apps with unlimited time during downtime" setting of the
-		Family Link app. It belongs to the child, so it applies to every device
+	async def async_set_school_time_unlimited_apps(self, allow: bool, account_id: str | None = None) -> bool:
+		"""Allow or block the apps with unlimited time during school time (#298)."""
+		return await self._async_set_unlimited_apps(
+			SCHOOL_TIME_SETTING_UNLIMITED_APPS, "school time", allow, account_id
+		)
+
+	async def _async_set_unlimited_apps(
+		self, setting: int, period: str, allow: bool, account_id: str | None
+	) -> bool:
+		"""Write one "Allow apps with unlimited time during ..." setting.
+
+		It belongs to the child, so it applies to every device
 		of that child. PUT timeLimit:update with
-		``[null, childId, [null, null, null, null, [null, null, [[flag, 1]]]], null, [1]]``,
+		``[null, childId, [null, null, null, null, [null, null, [[flag, setting]]]], null, [1]]``,
 		flag 1 = allowed, 0 = blocked. The pair is the one read back from the
-		last element of the timeLimit response (parse_downtime_unlimited_apps);
+		last element of the timeLimit response (parse_unlimited_apps);
 		only this setting's pair is sent.
 		"""
 		if not self.is_authenticated():
@@ -2596,7 +2610,7 @@ class FamilyLinkClient:
 			payload = json.dumps([
 				None,
 				account_id,
-				[None, None, None, None, [None, None, [[1 if allow else 0, DOWNTIME_SETTING_UNLIMITED_APPS]]]],
+				[None, None, None, None, [None, None, [[1 if allow else 0, setting]]]],
 				None,
 				[1],
 			])
@@ -2608,14 +2622,14 @@ class FamilyLinkClient:
 			) as response:
 				if response.status != 200:
 					_LOGGER.error(
-						"Failed to set unlimited apps during downtime to %s (HTTP %s): %s",
-						"allowed" if allow else "blocked", response.status, await response.text(),
+						"Failed to set unlimited apps during %s to %s (HTTP %s): %s",
+						period, "allowed" if allow else "blocked", response.status, await response.text(),
 					)
 					return False
-			_LOGGER.info(f"Unlimited apps during downtime {'allowed' if allow else 'blocked'} for account {account_id}")
+			_LOGGER.info(f"Unlimited apps during {period} {'allowed' if allow else 'blocked'} for account {account_id}")
 			return True
 		except Exception as err:
-			_LOGGER.error(f"Error setting unlimited apps during downtime: {err}")
+			_LOGGER.error(f"Error setting unlimited apps during {period}: {err}")
 			return False
 
 	async def _async_apply_school_time_today(
@@ -4136,6 +4150,7 @@ class FamilyLinkClient:
 			- bedtime_schedule: List of {day, start, end} dicts
 			- school_time_schedule: List of {day, start, end} dicts
 			- downtime_unlimited_apps: Boolean, None when not reported
+			- school_time_unlimited_apps: Boolean, None when not reported
 		"""
 		if not self.is_authenticated():
 			raise AuthenticationError("Not authenticated")
@@ -4477,8 +4492,9 @@ class FamilyLinkClient:
 					"daily_limit_enabled": daily_limit_enabled,
 					"bedtime_rule_id": bedtime_rule_id,
 					"schooltime_rule_id": schooltime_rule_id,
-					# "Allow apps with unlimited time during downtime" (per child)
-					"downtime_unlimited_apps": parse_downtime_unlimited_apps(data),
+					# "Allow apps with unlimited time during downtime / school time" (per child)
+					"downtime_unlimited_apps": parse_unlimited_apps(data, DOWNTIME_SETTING_UNLIMITED_APPS),
+					"school_time_unlimited_apps": parse_unlimited_apps(data, SCHOOL_TIME_SETTING_UNLIMITED_APPS),
 				}
 
 		except SessionExpiredError:

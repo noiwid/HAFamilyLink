@@ -173,6 +173,9 @@
 			"downtime_unlimited_apps": {
 				"name": "יישומים ללא הגבלה בשעת השינה"
 			},
+			"school_time_unlimited_apps": {
+				"name": "יישומים ללא הגבלה בזמן בית ספר"
+			},
 			"strict_mode": {
 				"name": "הגנה מפני עקיפה"
 			},

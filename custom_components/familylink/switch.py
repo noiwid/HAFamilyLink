@@ -63,6 +63,7 @@ async def async_setup_entry(
 		entities.append(FamilyLinkSchoolTimeSwitch(coordinator, child_id, child_name))
 		entities.append(FamilyLinkDailyLimitSwitch(coordinator, child_id, child_name))
 		entities.append(FamilyLinkDowntimeUnlimitedAppsSwitch(coordinator, child_id, child_name))
+		entities.append(FamilyLinkSchoolTimeUnlimitedAppsSwitch(coordinator, child_id, child_name))
 		entities.append(FamilyLinkStrictModeSwitch(coordinator, child_id, child_name))
 
 		# Create a device lock switch only for devices that can be locked on
@@ -675,6 +676,8 @@ class FamilyLinkDowntimeUnlimitedAppsSwitch(CoordinatorEntity, SwitchEntity):
 
 	_attr_has_entity_name = True
 	_attr_entity_category = EntityCategory.CONFIG
+	_attr_translation_key = "downtime_unlimited_apps"
+	_period = "downtime"
 
 	def __init__(
 		self,
@@ -687,9 +690,8 @@ class FamilyLinkDowntimeUnlimitedAppsSwitch(CoordinatorEntity, SwitchEntity):
 		self._child_id = child_id
 		self._child_name = child_name
 		self._attr_has_entity_name = True
-		self._attr_translation_key = "downtime_unlimited_apps"
-		self.entity_id = "switch." + slugify(f"{child_name} (Family Link) Unlimited apps during downtime")
-		self._attr_unique_id = f"{DOMAIN}_{child_id}_downtime_unlimited_apps"
+		self.entity_id = "switch." + slugify(f"{child_name} (Family Link) Unlimited apps during {self._period}")
+		self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._attr_translation_key}"
 
 	@property
 	def device_info(self) -> DeviceInfo:
@@ -703,14 +705,14 @@ class FamilyLinkDowntimeUnlimitedAppsSwitch(CoordinatorEntity, SwitchEntity):
 
 	@property
 	def is_on(self) -> bool | None:
-		"""Return True when the apps with unlimited time stay usable during downtime."""
-		pending_state = self.coordinator.get_pending_time_limit_state(self._child_id, "downtime_unlimited_apps")
+		"""Return True when the apps with unlimited time stay usable."""
+		pending_state = self.coordinator.get_pending_time_limit_state(self._child_id, self._attr_translation_key)
 		if pending_state is not None:
 			return pending_state
 
 		for child_data in (self.coordinator.data or {}).get("children_data", []):
 			if child_data.get("child_id") == self._child_id:
-				return child_data.get("downtime_unlimited_apps")
+				return child_data.get(self._attr_translation_key)
 		return None
 
 	@property
@@ -728,36 +730,54 @@ class FamilyLinkDowntimeUnlimitedAppsSwitch(CoordinatorEntity, SwitchEntity):
 		"""Child the setting belongs to."""
 		return {"child_id": self._child_id, "child_name": self._child_name}
 
+	async def _async_write(self, allow: bool) -> bool:
+		"""Send the setting to Google."""
+		return await self.coordinator.client.async_set_downtime_unlimited_apps(
+			allow=allow, account_id=self._child_id
+		)
+
 	async def _async_set(self, allow: bool) -> None:
 		"""Write the setting, showing the new state until the next refresh."""
 		if self.coordinator.client is None:
-			raise HomeAssistantError("Cannot change unlimited apps during downtime: client not connected")
+			raise HomeAssistantError(f"Cannot change unlimited apps during {self._period}: client not connected")
 
-		self.coordinator.set_pending_time_limit_state(self._child_id, "downtime_unlimited_apps", allow)
+		self.coordinator.set_pending_time_limit_state(self._child_id, self._attr_translation_key, allow)
 		self.async_write_ha_state()
 
-		success = await self.coordinator.client.async_set_downtime_unlimited_apps(
-			allow=allow, account_id=self._child_id
-		)
+		success = await self._async_write(allow)
 		if not success:
-			self.coordinator.set_pending_time_limit_state(self._child_id, "downtime_unlimited_apps", None)
+			self.coordinator.set_pending_time_limit_state(self._child_id, self._attr_translation_key, None)
 			self.async_write_ha_state()
-			raise HomeAssistantError(f"Failed to change unlimited apps during downtime for {self._child_name}")
+			raise HomeAssistantError(f"Failed to change unlimited apps during {self._period} for {self._child_name}")
 		else:
 			_LOGGER.info(
-				"Unlimited apps during downtime %s for %s", "allowed" if allow else "blocked", self._child_name
+				"Unlimited apps during %s %s for %s",
+				self._period, "allowed" if allow else "blocked", self._child_name,
 			)
 			await self.coordinator.async_request_refresh()
 
 	async def async_turn_on(self) -> None:
-		"""Allow the apps with unlimited time during downtime."""
+		"""Allow the apps with unlimited time."""
 		await async_check_entity_action(self)
 		await self._async_set(True)
 
 	async def async_turn_off(self) -> None:
-		"""Block the apps with unlimited time during downtime."""
+		"""Block the apps with unlimited time too."""
 		await async_check_entity_action(self)
 		await self._async_set(False)
+
+
+class FamilyLinkSchoolTimeUnlimitedAppsSwitch(FamilyLinkDowntimeUnlimitedAppsSwitch):
+	"""The same setting for school time, separate from the downtime one (#298)."""
+
+	_attr_translation_key = "school_time_unlimited_apps"
+	_period = "school time"
+
+	async def _async_write(self, allow: bool) -> bool:
+		"""Send the setting to Google."""
+		return await self.coordinator.client.async_set_school_time_unlimited_apps(
+			allow=allow, account_id=self._child_id
+		)
 
 
 class FamilyLinkStrictModeSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):

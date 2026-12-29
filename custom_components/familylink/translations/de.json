@@ -173,6 +173,9 @@
 			"downtime_unlimited_apps": {
 				"name": "Unbegrenzte Apps während der Schlafenszeit"
 			},
+			"school_time_unlimited_apps": {
+				"name": "Unbegrenzte Apps während der Schulzeit"
+			},
 			"strict_mode": {
 				"name": "Umgehungsschutz"
 			},
