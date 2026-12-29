@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
@@ -9,6 +10,7 @@ from homeassistant.components.binary_sensor import (
 	BinarySensorEntity,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -19,6 +21,8 @@ from .const import (
 	CAP_BEDTIME,
 	CAP_SCHOOL_TIME,
 	CAPS_TIME_LIMIT,
+	DEVICE_RESTRICTION_CODES,
+	DEVICE_RESTRICTIONS_MAX_AGE,
 	DOMAIN,
 	LOGGER_NAME,
 )
@@ -85,6 +89,15 @@ async def async_setup_entry(
 						coordinator, device_id, device_name, device, child_id, child_name
 					),
 					CAPS_TIME_LIMIT,
+				),
+				*(
+					(
+						DeviceSettingAllowedBinarySensor(
+							coordinator, device_id, device_name, device, child_id, child_name, setting
+						),
+						CAPS_TIME_LIMIT,
+					)
+					for setting in DEVICE_RESTRICTION_CODES.values()
 				),
 			)
 			for entity, caps in candidates:
@@ -344,4 +357,73 @@ class DailyLimitReachedBinarySensor(DeviceTimeBinarySensor):
 		if remaining_minutes is not None:
 			attributes["remaining_minutes"] = remaining_minutes
 
+		return attributes
+
+
+class DeviceSettingAllowedBinarySensor(DeviceTimeBinarySensor):
+	"""Whether the child may change a sensitive setting of the device; on means allowed.
+
+	The setting as Family Link holds it, not proof that the device enforces it.
+	"""
+
+	_attr_entity_category = EntityCategory.DIAGNOSTIC
+
+	def __init__(
+		self,
+		coordinator: FamilyLinkDataUpdateCoordinator,
+		device_id: str,
+		device_name: str,
+		device: dict[str, Any],
+		child_id: str,
+		child_name: str,
+		setting: str,
+	) -> None:
+		"""Initialize the sensor of one setting."""
+		super().__init__(coordinator, device_id, device_name, device, child_id, child_name)
+
+		self._setting = setting
+		self._attr_has_entity_name = True
+		self._attr_translation_key = f"{setting}_allowed"
+		self.entity_id = "binary_sensor." + slugify(f"{device_name} {setting} allowed")
+		self._attr_unique_id = f"{DOMAIN}_{child_id}_{device_id}_{setting}_allowed"
+
+	def _restrictions(self) -> dict[str, Any] | None:
+		"""The child's last answer, None when missing or too old to trust."""
+		for child_data in (self.coordinator.data or {}).get("children_data", []):
+			if child_data["child_id"] == self._child_id:
+				answer = child_data.get("device_restrictions")
+				if answer and time.time() - answer["read_at"] <= DEVICE_RESTRICTIONS_MAX_AGE:
+					return answer
+		return None
+
+	def _device_settings(self) -> dict[str, int | None]:
+		return ((self._restrictions() or {}).get("devices") or {}).get(self._device_id) or {}
+
+	@property
+	def available(self) -> bool:
+		"""Return True while Google lists the setting for this device."""
+		return self.coordinator.last_update_success and self._setting in self._device_settings()
+
+	@property
+	def is_on(self) -> bool | None:
+		"""Return True when allowed (1), False when not (0), None for anything else."""
+		return {1: True, 0: False}.get(self._device_settings().get(self._setting))
+
+	@property
+	def icon(self) -> str:
+		"""Return the icon for the sensor."""
+		return {True: "mdi:lock-open-alert", False: "mdi:lock"}.get(self.is_on, "mdi:lock-question")
+
+	@property
+	def extra_state_attributes(self) -> dict[str, Any]:
+		"""Return extra state attributes."""
+		attributes = {
+			"device_id": self._device_id,
+			"device_name": self._device_name,
+			"child_id": self._child_id,
+			"child_name": self._child_name,
+			"raw_state": self._device_settings().get(self._setting),
+		}
+		if answer := self._restrictions():
+			attributes["last_read"] = dt_util.as_local(dt_util.utc_from_timestamp(answer["read_at"])).isoformat()
 		return attributes

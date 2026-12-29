@@ -321,6 +321,18 @@
 			},
 			"daily_limit_reached": {
 				"name": "Daglimiet bereikt"
+			},
+			"date_time_allowed": {
+				"name": "Datum en tijd wijzigen toegestaan"
+			},
+			"users_allowed": {
+				"name": "Gebruikers toevoegen/verwijderen toegestaan"
+			},
+			"unknown_sources_allowed": {
+				"name": "Onbekende bronnen toegestaan"
+			},
+			"developer_options_allowed": {
+				"name": "Ontwikkelaarsopties toegestaan"
 			}
 		},
 		"button": {

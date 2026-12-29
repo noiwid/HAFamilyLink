@@ -108,6 +108,9 @@ class FakeClient:
     async def async_get_website_restrictions(self, *_: Any, **__: Any) -> None:
         return None
 
+    async def async_get_device_restrictions(self, *_: Any, **__: Any) -> dict[str, Any]:
+        return {}
+
     async def async_get_play_settings(self, *_: Any, **__: Any) -> None:
         return None
 
