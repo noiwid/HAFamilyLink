@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- **A switch per child for the apps with unlimited time during school time** (`switch.<child>_unlimited_apps_during_school_time`), separate from the downtime one (#298, thanks to @tintintin1980 for finding the setting).
+- **An icon for the auth add-on** in the Home Assistant app store (#299).
+
 ### Changed
 - **The setup form names the authentication source in the language of Home Assistant** (detected server, local file, manual server), in the seven languages of the integration. Polish wording from @siwybug (#282).
 

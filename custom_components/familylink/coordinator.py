@@ -698,8 +698,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		daily_limit_week_rows = None
 		# The app's daily limit switch, None when not read (cache keeps the last)
 		daily_limit_switch = None
-		# "Allow apps with unlimited time during downtime", None when not reported
+		# "Allow apps with unlimited time during downtime / school time", None when not reported
 		downtime_unlimited_apps = None
+		school_time_unlimited_apps = None
 		# Today-effective bedtime state derived from the per-day type-9
 		# override in the timeLimit response (issue #113). This is the
 		# authoritative source for the bedtime switch (it reflects the
@@ -731,6 +732,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			daily_limit_week_rows = time_limit_config.get("daily_limit_week")
 			daily_limit_switch = time_limit_config.get("daily_limit_enabled")
 			downtime_unlimited_apps = time_limit_config.get("downtime_unlimited_apps")
+			school_time_unlimited_apps = time_limit_config.get("school_time_unlimited_apps")
 			self._read_ok(child_id, "rules")
 			_LOGGER.debug(
 				f"Fetched time limit config for {child_name}: "
@@ -755,6 +757,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 				daily_limit_week_rows = cached_child.get("daily_limit_week")
 				daily_limit_switch = cached_child.get("daily_limit_enabled")
 				downtime_unlimited_apps = cached_child.get("downtime_unlimited_apps")
+				school_time_unlimited_apps = cached_child.get("school_time_unlimited_apps")
 				_LOGGER.debug(f"Using cached time limit config for {child_name}")
 
 		# Fetch applied time limits (lock states and per-device time data)
@@ -1033,6 +1036,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"daily_limit_week": daily_limit_week_rows,
 			"daily_limit_enabled": daily_limit_enabled,
 			"downtime_unlimited_apps": downtime_unlimited_apps,
+			"school_time_unlimited_apps": school_time_unlimited_apps,
 			"devices_time_data": devices_time_data,
 		}
 		return child_data

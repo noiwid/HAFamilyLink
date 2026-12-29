@@ -173,6 +173,9 @@
 			"downtime_unlimited_apps": {
 				"name": "Aplikacje bez limitów w czasie bez dostępu"
 			},
+			"school_time_unlimited_apps": {
+				"name": "Aplikacje bez limitów w czasie szkolnym"
+			},
 			"strict_mode": {
 				"name": "Ochrona przed obejściem"
 			},

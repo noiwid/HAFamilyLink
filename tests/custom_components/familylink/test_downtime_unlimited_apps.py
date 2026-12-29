@@ -21,8 +21,15 @@ from homeassistant.helpers import entity_registry as er
 from custom_components.familylink import SCHEMA_SET_DOWNTIME_UNLIMITED_APPS, async_setup_services
 from custom_components.familylink.client.api import FamilyLinkClient
 from custom_components.familylink.const import DOMAIN
-from custom_components.familylink.schedules import parse_downtime_unlimited_apps
-from custom_components.familylink.switch import FamilyLinkDowntimeUnlimitedAppsSwitch
+from custom_components.familylink.schedules import (
+    DOWNTIME_SETTING_UNLIMITED_APPS,
+    SCHOOL_TIME_SETTING_UNLIMITED_APPS,
+    parse_unlimited_apps,
+)
+from custom_components.familylink.switch import (
+    FamilyLinkDowntimeUnlimitedAppsSwitch,
+    FamilyLinkSchoolTimeUnlimitedAppsSwitch,
+)
 
 CHILD_ID = "child-1"
 SWITCH = "switch.kid_unlimited_apps_during_downtime"
@@ -56,7 +63,7 @@ def _time_limit_data(settings=None) -> list:
     ],
 )
 def test_reads_setting_1_of_the_trailing_pairs(settings, expected) -> None:
-    assert parse_downtime_unlimited_apps(_time_limit_data(settings)) is expected
+    assert parse_unlimited_apps(_time_limit_data(settings), DOWNTIME_SETTING_UNLIMITED_APPS) is expected
 
 
 @pytest.mark.parametrize(
@@ -78,7 +85,7 @@ def test_reads_setting_1_of_the_trailing_pairs(settings, expected) -> None:
     ],
 )
 def test_missing_or_malformed_settings_read_as_unknown(data) -> None:
-    assert parse_downtime_unlimited_apps(data) is None
+    assert parse_unlimited_apps(data, DOWNTIME_SETTING_UNLIMITED_APPS) is None
 
 
 class _Response:
@@ -312,3 +319,46 @@ async def test_non_admin_is_refused_without_control_of_the_switch(hass, services
         await _call_as(hass, user, data)
 
     assert services.client.mock_calls == []
+
+
+# School time: the same setting under number 2 (#298)
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [([[1, 1], [0, 2]], False), ([[0, 1], [1, 2]], True), ([[1, 1]], None), (None, None)],
+)
+async def test_school_time_setting_is_read_apart_from_downtime(settings, expected) -> None:
+    assert parse_unlimited_apps(_time_limit_data(settings), SCHOOL_TIME_SETTING_UNLIMITED_APPS) is expected
+    client, _ = _client(_Response(payload=[[None, "1"], _time_limit_data(settings)]))
+    assert (await client.async_get_time_limit(account_id=CHILD_ID))["school_time_unlimited_apps"] is expected
+
+
+@pytest.mark.parametrize(("allow", "flag"), [(True, 1), (False, 0)])
+async def test_school_time_write_leaves_the_downtime_setting_out(allow: bool, flag: int) -> None:
+    client, session = _client(_Response())
+
+    assert await client.async_set_school_time_unlimited_apps(allow, account_id=CHILD_ID)
+
+    assert json.loads(session.put.call_args.kwargs["data"])[2] == [
+        None, None, None, None, [None, None, [[flag, 2]]]
+    ]
+
+
+@pytest.mark.parametrize(("method", "allow"), [("async_turn_on", True), ("async_turn_off", False)])
+async def test_school_time_switch_reads_and_writes_its_own_setting(method: str, allow: bool) -> None:
+    coordinator = _switch(allow).coordinator
+    coordinator.data["children_data"][0]["school_time_unlimited_apps"] = not allow
+    coordinator.client.async_set_school_time_unlimited_apps.return_value = True
+    switch = FamilyLinkSchoolTimeUnlimitedAppsSwitch(coordinator, CHILD_ID, "Kid")
+    switch.async_write_ha_state = MagicMock()
+
+    assert switch.is_on is (not allow)
+    assert switch.unique_id == f"{DOMAIN}_{CHILD_ID}_school_time_unlimited_apps"
+    await getattr(switch, method)()
+
+    coordinator.client.async_set_school_time_unlimited_apps.assert_awaited_once_with(
+        allow=allow, account_id=CHILD_ID
+    )
+    coordinator.client.async_set_downtime_unlimited_apps.assert_not_awaited()
+    coordinator.set_pending_time_limit_state.assert_called_once_with(CHILD_ID, "school_time_unlimited_apps", allow)

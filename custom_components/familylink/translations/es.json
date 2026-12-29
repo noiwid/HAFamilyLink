@@ -173,6 +173,9 @@
 			"downtime_unlimited_apps": {
 				"name": "Apps sin límite durante la hora de dormir"
 			},
+			"school_time_unlimited_apps": {
+				"name": "Apps sin límite durante el horario escolar"
+			},
 			"strict_mode": {
 				"name": "Antielusión"
 			},

@@ -445,13 +445,14 @@ def find_daily_limit_slot_id(data: Any, day: int) -> str | None:
 
 # Downtime settings: the last element of the unwrapped timeLimit response is a
 # list of [flag, setting] pairs, e.g. [[1, 1], [0, 2]]. Setting 1 is "Allow
-# apps with unlimited time during downtime" (flag 1 = allowed, 0 = blocked).
-# Other settings in that list are not identified and are left alone.
+# apps with unlimited time during downtime" (flag 1 = allowed, 0 = blocked),
+# setting 2 the same choice for school time.
 DOWNTIME_SETTING_UNLIMITED_APPS = 1
+SCHOOL_TIME_SETTING_UNLIMITED_APPS = 2
 
 
-def parse_downtime_unlimited_apps(data: Any) -> bool | None:
-	"""Whether the apps with unlimited time stay usable during downtime.
+def parse_unlimited_apps(data: Any, setting: int) -> bool | None:
+	"""Whether the apps with unlimited time stay usable during downtime or school time.
 
 	Read from the [flag, setting] pairs at the end of the unwrapped timeLimit
 	response. Returns None when the list or the pair is missing or malformed,
@@ -465,7 +466,7 @@ def parse_downtime_unlimited_apps(data: Any) -> bool | None:
 			and len(pair) >= 2
 			and _is_int(pair[0])
 			and _is_int(pair[1])
-			and pair[1] == DOWNTIME_SETTING_UNLIMITED_APPS
+			and pair[1] == setting
 		):
 			return pair[0] == 1 if pair[0] in (0, 1) else None
 	return None

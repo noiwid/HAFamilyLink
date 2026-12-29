@@ -173,6 +173,9 @@
 			"downtime_unlimited_apps": {
 				"name": "Onbeperkte apps tijdens downtime"
 			},
+			"school_time_unlimited_apps": {
+				"name": "Onbeperkte apps tijdens schooltijd"
+			},
 			"strict_mode": {
 				"name": "Omzeilbeveiliging"
 			},

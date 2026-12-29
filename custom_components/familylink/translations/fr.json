@@ -173,6 +173,9 @@
 			"downtime_unlimited_apps": {
 				"name": "Applications illimitées pendant le coucher"
 			},
+			"school_time_unlimited_apps": {
+				"name": "Applications illimitées pendant le temps scolaire"
+			},
 			"strict_mode": {
 				"name": "Anti-contournement"
 			},
