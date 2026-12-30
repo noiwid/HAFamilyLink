@@ -321,6 +321,18 @@
 			},
 			"daily_limit_reached": {
 				"name": "Limite du jour atteinte"
+			},
+			"date_time_allowed": {
+				"name": "Modification de la date et de l'heure autorisée"
+			},
+			"users_allowed": {
+				"name": "Ajout/suppression d'utilisateurs autorisé"
+			},
+			"unknown_sources_allowed": {
+				"name": "Sources inconnues autorisées"
+			},
+			"developer_options_allowed": {
+				"name": "Options pour les développeurs autorisées"
 			}
 		},
 		"button": {

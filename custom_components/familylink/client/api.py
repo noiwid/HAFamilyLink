@@ -23,6 +23,7 @@ from ..const import (
 	CONF_AUTH_SOURCE,
 	CONF_AUTH_URL,
 	DEVICE_LOCK_ACTION,
+	DEVICE_RESTRICTION_CODES,
 	DEVICE_RING_ACTION_CODE,
 	DEVICE_UNLOCK_ACTION,
 	LOGGER_NAME,
@@ -118,6 +119,11 @@ class FamilyLinkClient:
 
 	# Google Family Link API endpoints (reverse-engineered)
 	BASE_URL = "https://kidsmanagement-pa.clients6.google.com/kidsmanagement/v1"
+	# What the web app calls; the REST people/{id}/restrictions:listByGroups answers 404
+	RESTRICTIONS_URL = (
+		"https://kidsmanagement-pa.clients6.google.com/$rpc/"
+		"google.kidsmanagement.v1.KidsManagementService/ListRestrictionsByGroups"
+	)
 	ORIGIN = "https://familylink.google.com"
 	API_KEY = "AIzaSyAQb1gupaJhY3CXQy2xmTwJMcjmot3M2hw"
 
@@ -4613,6 +4619,76 @@ class FamilyLinkClient:
 			raise
 		except Exception as err:
 			raise NetworkError(f"Error fetching device batteries: {_describe(err)}") from err
+
+	@staticmethod
+	def _redact_strings(data: Any) -> Any:
+		"""``data`` with every string but the rule codes replaced by its length, safe to paste in an issue."""
+		if isinstance(data, dict):
+			return {key: FamilyLinkClient._redact_strings(value) for key, value in data.items()}
+		if isinstance(data, list):
+			return [FamilyLinkClient._redact_strings(value) for value in data]
+		if isinstance(data, str) and not re.fullmatch(r"[A-Z]+(?:[_,][A-Z]+)+", data):
+			return f"<str {len(data)}>"
+		return data
+
+	@staticmethod
+	def _parse_device_restrictions(data: Any) -> dict[str, dict[str, int | None]]:
+		"""Return {device_id: {setting: 1 allowed, 0 not}} from a ListRestrictionsByGroups answer.
+
+		Captured live 2026-12-29: [[null, ts], [[2, null, [rule, ...], null, null, [device id]], ...]],
+		a rule being [[null x4, [code or null, number], 2, null, null, device id], texts, [state, ...], key].
+		A state that is not a plain number is None, never a guess.
+		"""
+		found: dict[str, dict[str, int | None]] = {}
+		groups = data[1] if isinstance(data, list) and len(data) > 1 else None
+		for group in groups if isinstance(groups, list) else []:
+			rules = group[2] if isinstance(group, list) and len(group) > 2 else None
+			for rule in rules if isinstance(rules, list) else []:
+				try:
+					(code, number), device_id = rule[0][4], rule[0][8]
+				except (IndexError, KeyError, TypeError, ValueError):
+					continue
+				if not isinstance(device_id, str):
+					continue
+				try:
+					state = rule[2][0]
+				except (IndexError, KeyError, TypeError):
+					state = None
+				for key in code.split(",") if isinstance(code, str) else [number]:
+					if isinstance(key, (str, int)) and key in DEVICE_RESTRICTION_CODES:
+						found.setdefault(device_id, {})[DEVICE_RESTRICTION_CODES[key]] = state if type(state) is int else None
+		return found
+
+	async def async_get_device_restrictions(self, account_id: str) -> dict[str, dict[str, int | None]]:
+		"""Read what the child may change on each device (date & time, users...)."""
+		if not self.is_authenticated():
+			raise AuthenticationError("Not authenticated")
+		self._validate_id(account_id, "account_id")
+
+		try:
+			session = await self._get_session()
+			async with session.post(
+				self.RESTRICTIONS_URL,
+				headers={
+					"Content-Type": "application/json+protobuf",
+					"Cookie": self._get_cookie_header(),
+				},
+				data=json.dumps([None, account_id, None, None, None, None, [[2]]]),
+			) as response:
+				if response.status == 401:
+					_LOGGER.error("✗ 401 Unauthorized - Session expired fetching device restrictions")
+					raise SessionExpiredError("Session expired, please re-authenticate")
+				if response.status != 200:
+					raise _http_error(f"Failed to fetch device restrictions: HTTP {response.status}", response.status)
+				data = await response.json()
+				if _LOGGER.isEnabledFor(logging.DEBUG):
+					_LOGGER.debug("Device restrictions answer (redacted): %s", json.dumps(self._redact_strings(data)))
+				return self._parse_device_restrictions(data)
+
+		except (SessionExpiredError, NetworkError):
+			raise
+		except Exception as err:
+			raise NetworkError(f"Error fetching device restrictions: {_describe(err)}") from err
 
 	async def async_set_contact_restriction(
 		self, restriction_level: int, account_id: str | None = None

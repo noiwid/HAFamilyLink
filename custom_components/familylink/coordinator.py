@@ -230,6 +230,8 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		# Google Play settings (#239): same pace, same handling of a failed read
 		self._play_settings: dict[str, tuple[float, dict[str, Any] | None]] = {}  # child_id -> (read at, settings)
 		self._play_settings_warned: set[str] = set()
+		self._device_restrictions: dict[str, tuple[float, dict[str, Any] | None]] = {}  # child_id -> (read at, settings)
+		self._device_restrictions_warned: set[str] = set()
 
 		# Strict mode: Home Assistant reverts restriction changes made from the
 		# Family Link side (see strict_mode.py). The default and the rule set
@@ -631,9 +633,13 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		batteries_read = asyncio.create_task(_timed("batteries", child_id, self.client.async_get_device_batteries(account_id=child_id)))
 		websites_read = asyncio.create_task(_timed("websites", child_id, self._async_child_websites(child_id, child_name)))
 		play_read = asyncio.create_task(_timed("Play settings", child_id, self._async_child_play_settings(child_id, child_name)))
+		restrictions_read = asyncio.create_task(
+			_timed("device restrictions", child_id, self._async_child_device_restrictions(child_id, child_name))
+		)
 		reads.extend(
 			task for task in (
 				apps_read, rules_read, location_read, contacts_read, batteries_read, websites_read, play_read,
+				restrictions_read,
 			) if task
 		)
 
@@ -998,6 +1004,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 
 		websites = await websites_read
 		play_settings = await play_read
+		device_restrictions = await restrictions_read
 
 		# Store data for this child
 		child_data = {
@@ -1014,6 +1021,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 			"device_batteries": device_batteries,
 			"websites": websites,
 			"play_settings": play_settings,
+			"device_restrictions": device_restrictions,
 			"apps": apps_usage_data.get("apps", []) if apps_usage_data else [],
 			"app_usage_sessions": apps_usage_data.get("appUsageSessions", []) if apps_usage_data else [],
 			"bedtime_enabled": bedtime_enabled,
@@ -1387,6 +1395,20 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
 		return await self._async_rarely_read(
 			self._play_settings, self._play_settings_warned, child_id, child_name,
 			"Google Play settings", self.client.async_get_play_settings,
+		)
+
+	async def _async_child_device_restrictions(self, child_id: str, child_name: str) -> dict[str, Any] | None:
+		"""What the child may change on each device, read and kept as the site lists are.
+
+		Stamped with the time of the read, so the sensors can drop an answer kept too long.
+		"""
+		async def read(account_id: str) -> dict[str, Any]:
+			devices = await self.client.async_get_device_restrictions(account_id)
+			return {"read_at": time.time(), "devices": devices}
+
+		return await self._async_rarely_read(
+			self._device_restrictions, self._device_restrictions_warned, child_id, child_name,
+			"device restrictions", read,
 		)
 
 	async def _async_rarely_read(

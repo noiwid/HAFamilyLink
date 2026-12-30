@@ -52,6 +52,17 @@ CAPS_BONUS: Final = (CAP_UNLOCK_FOR, CAP_UNLOCK_UNTIL_DEADLINE)
 DEFAULT_UPDATE_INTERVAL: Final = 60  # seconds
 # Chrome site lists (websites:listRestrictions) change rarely: re-read every 15 min
 WEBSITES_REFRESH: Final = 900  # seconds
+# Device settings (ListRestrictionsByGroups) older than this are not shown: an
+# old "not allowed" would hide a setting opened since
+DEVICE_RESTRICTIONS_MAX_AGE: Final = 3600  # seconds
+# Google's rule codes -> the settings of the device page in the Family Link app.
+# A rule can hold several codes, comma-separated; one without a code has a number.
+DEVICE_RESTRICTION_CODES: Final = {
+	5: "date_time",
+	"DISALLOW_ADD_USER": "users",
+	"DISALLOW_INSTALL_UNKNOWN_SOURCES": "unknown_sources",
+	"DISALLOW_DEBUGGING_FEATURES": "developer_options",
+}
 MIN_UPDATE_INTERVAL: Final = 30  # seconds
 MAX_UPDATE_INTERVAL: Final = 3600  # seconds
 DEFAULT_TIMEOUT: Final = 30  # seconds
