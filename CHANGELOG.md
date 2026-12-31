@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 - **The setup form names the authentication source in the language of Home Assistant** (detected server, local file, manual server), in the seven languages of the integration. Polish wording from @siwybug (#282).
 
+### Fixed
+- **Two icons that showed as an empty spot**: the screen time of a device and the device switch during a bonus used an icon that Material Design Icons does not have.
+
 ## [2.11.0] - 2026-12-19
 
 ### Added

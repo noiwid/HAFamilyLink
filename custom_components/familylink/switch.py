@@ -203,7 +203,7 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 			daily_limit_remaining = time_data.get("daily_limit_remaining", 1)
 
 			if bonus_active:
-				return "mdi:cellphone-clock"  # Bonus active
+				return "mdi:timer-plus-outline"  # Bonus active
 			if bedtime_active:
 				return "mdi:cellphone-off"  # Bedtime
 			if time_data.get("schooltime_active", False):
