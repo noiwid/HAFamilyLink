@@ -153,7 +153,7 @@ async def async_setup_entry(
 class FamilyLinkDeviceDailyScreenTimeSensor(CoordinatorEntity, SensorEntity):
     """Sensor for individual device daily screen time."""
 
-    _attr_icon = "mdi:cellphone-clock"
+    _attr_icon = "mdi:timer-outline"
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_device_class = SensorDeviceClass.DURATION
     # Resets to 0 at midnight: TOTAL without last_reset read the reset as a negative change

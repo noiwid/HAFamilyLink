@@ -53,8 +53,8 @@ def _switch(*, locked: bool = False, bonus_minutes: int = 0, bedtime_active: boo
         ({"schooltime_active": True}, False, "school_time_active", "mdi:school"),
         ({"daily_limit_remaining": 0}, False, "daily_limit_reached", "mdi:cellphone-remove"),
         # A running bonus wins over bedtime and school time alike
-        ({"schooltime_active": True, "bonus_minutes": 15}, True, "bonus_active", "mdi:cellphone-clock"),
-        ({"bedtime_active": True, "bonus_minutes": 15}, True, "bonus_active", "mdi:cellphone-clock"),
+        ({"schooltime_active": True, "bonus_minutes": 15}, True, "bonus_active", "mdi:timer-plus-outline"),
+        ({"bedtime_active": True, "bonus_minutes": 15}, True, "bonus_active", "mdi:timer-plus-outline"),
         # A manual lock wins over a bonus
         ({"locked": True, "bonus_minutes": 15}, False, "manually_locked", "mdi:cellphone-lock"),
     ],
